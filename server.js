@@ -2,7 +2,7 @@
 const http=require('http'),fs=require('fs'),path=require('path');
 const DIR=__dirname,DB=path.join(DIR,'data.json'),PORT=5177;
 const PAGES={'/':'viewer.html','/viewer':'viewer.html','/admin':'admin.html','/viewer.js':'viewer.js'};
-const TYPES={'.html':'text/html','.js':'text/javascript','.mp4':'video/mp4','.webm':'video/webm','.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png'};
+const TYPES={'.html':'text/html','.js':'text/javascript','.mp4':'video/mp4','.webm':'video/webm','.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.svg':'image/svg+xml'};
 const send=(res,code,body,type='application/json')=>{res.writeHead(code,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store'});res.end(body)};
 http.createServer((req,res)=>{
   // نقبل الطلبات الموجهة لهذا الجهاز فقط
@@ -15,7 +15,7 @@ http.createServer((req,res)=>{
     req.on('end',()=>{try{JSON.parse(b);fs.writeFileSync(DB,b);send(res,200,'{"ok":true}')}catch{send(res,400,'{}')}});
     return;
   }
-  const file=PAGES[url]?path.join(DIR,PAGES[url]):url.startsWith('/media/')?path.join(DIR,'media',path.basename(url)):null;
+  const file=PAGES[url]?path.join(DIR,PAGES[url]):url.startsWith('/media/')?path.join(DIR,'media',path.basename(url)):url.startsWith('/assets/')?path.join(DIR,'assets',path.basename(url)):null;
   if(!file||!fs.existsSync(file)||!fs.statSync(file).isFile())return send(res,404,'not found','text/plain');
   res.writeHead(200,{'Content-Type':TYPES[path.extname(file).toLowerCase()]||'application/octet-stream'});
   fs.createReadStream(file).pipe(res);

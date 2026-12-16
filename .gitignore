@@ -1,5 +1,6 @@
 # ملفات شخصية لا تخص المنصة
 *.mp4
+!assets/back-soon.mp4
 *.jpg
 *.jpeg
 *.png
@@ -7,3 +8,10 @@ data.backup.json
 live-hub.html
 viewer-old.html
 media/*
+
+# تشغيل السيرفر: أسرار وبيانات حيّة
+deploy/.env
+deploy/data/
+deploy/media/
+streaming-pc/tunnel-config.cmd
+.claude/
