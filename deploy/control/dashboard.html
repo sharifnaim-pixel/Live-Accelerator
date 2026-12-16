@@ -99,8 +99,8 @@ progress{width:100%;height:8px}
    <label>مفتاح البث <span id="keyState"></span></label>
    <input id="key" type="password" autocomplete="off" placeholder="الصق المفتاح هنا (يُحفظ على السيرفر فقط)">
    <label>معدل البت (kbps)</label>
-   <input id="bitrate" type="number" min="1000" max="6000" step="250">
-   <p class="hint">3500 مناسب لـ 720p. يُحفظ المفتاح على السيرفر ولا يظهر هنا بعد الحفظ.</p>
+   <input id="bitrate" type="number" min="1000" max="20000" step="500">
+   <p class="hint" id="qHint">يُحفظ المفتاح على السيرفر ولا يظهر هنا بعد الحفظ.</p>
    <div class="row" style="margin-top:12px"><button class="y" id="saveBtn">حفظ</button><button class="sec" id="clearKey">مسح المفتاح</button></div>
   </section>
   <section>
@@ -159,6 +159,7 @@ function render() {
     const known = [...$('svc').options].some(o => o.value === S.server);
     $('svc').value = known ? S.server : 'custom'; $('server').value = S.server; $('customBox').hidden = known;
     $('bitrate').value = S.bitrate;
+    if (S.quality) $('qHint').textContent = `الجودة: ${S.quality.height}p بـ ${S.quality.fps} فريم (تُغيَّر من deploy/.env). المقترح ${S.quality.bitrateDefault} kbps. يُحفظ المفتاح على السيرفر ولا يظهر هنا بعد الحفظ.`;
   }
 }
 const poll = () => api('/api/status').then(s => { S = s; render(); }).catch(() => msg('لا اتصال بالسيرفر', 'err'));

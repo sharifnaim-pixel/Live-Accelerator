@@ -9,7 +9,11 @@ const MEDIA_EXT = /\.(mp4|webm|jpe?g|png)$/i;
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 // ---------- persisted stream config ----------
-let cfg = { server: 'rtmps://a.rtmps.youtube.com:443/live2', key: '', want: false, bitrate: 3500,
+// Output quality from deploy/.env (default 1080p at 60 fps; the screen is drawn at 1920x1080 either way)
+const OUT_FPS = [24, 25, 30, 50, 60].includes(+process.env.STREAM_FPS) ? +process.env.STREAM_FPS : 60;
+const OUT_H = [720, 1080].includes(+process.env.STREAM_HEIGHT) ? +process.env.STREAM_HEIGHT : 1080;
+const BR_MAX = 20000, BR_DEFAULT = OUT_H === 1080 ? (OUT_FPS > 30 ? 12000 : 8000) : (OUT_FPS > 30 ? 6000 : 3500);
+let cfg = { server: 'rtmps://a.rtmps.youtube.com:443/live2', key: '', want: false, bitrate: BR_DEFAULT,
   ytKey: '', ytChannel: process.env.YT_CHANNEL || '', ytVideo: '' };
 try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG, 'utf8')) }; } catch {}
 if (!cfg.ytChannel && process.env.YT_CHANNEL) cfg.ytChannel = process.env.YT_CHANNEL;
@@ -54,14 +58,15 @@ const chrome = supervise('chromium', 'chromium', () => [
 ]);
 
 const ffmpeg = supervise('ffmpeg', 'ffmpeg', () => {
-  const br = Math.max(1000, Math.min(6000, Number(cfg.bitrate) || 3500));
+  const br = Math.max(1000, Math.min(BR_MAX, Number(cfg.bitrate) || BR_DEFAULT));
   return [
     '-hide_banner', '-loglevel', 'warning', '-stats',
-    '-thread_queue_size', '1024', '-f', 'x11grab', '-draw_mouse', '0', '-framerate', '30', '-video_size', '1920x1080', '-i', ':99.0',
+    '-thread_queue_size', '1024', '-f', 'x11grab', '-draw_mouse', '0', '-framerate', String(OUT_FPS), '-video_size', '1920x1080', '-i', ':99.0',
     '-thread_queue_size', '1024', '-f', 'pulse', '-i', 'stream.monitor',
-    '-vf', 'scale=1280:720:flags=bicubic',
+    ...(OUT_H === 1080 ? [] : ['-vf', 'scale=1280:720:flags=bicubic']),
+    '-r', String(OUT_FPS),
     '-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
-    '-b:v', `${br}k`, '-maxrate', `${br}k`, '-bufsize', `${br * 2}k`, '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-x264-params', 'nal-hrd=cbr:force-cfr=1',
+    '-b:v', `${br}k`, '-maxrate', `${br}k`, '-bufsize', `${br * 2}k`, '-g', String(OUT_FPS * 2), '-keyint_min', String(OUT_FPS * 2), '-sc_threshold', '0', '-x264-params', 'nal-hrd=cbr:force-cfr=1',
     '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
     '-f', 'flv', cfg.server.replace(/\/+$/, '') + '/' + cfg.key
   ];
@@ -283,6 +288,7 @@ function preview(res) {
 }
 const status = () => ({
   live: !!ffmpeg.proc, want: cfg.want, hasKey: !!cfg.key, server: cfg.server, bitrate: cfg.bitrate,
+  quality: { height: OUT_H, fps: OUT_FPS, bitrateDefault: BR_DEFAULT, bitrateMax: BR_MAX },
   since: ffmpeg.startedAt, restarts: ffmpeg.restarts,
   stats: ffmpeg.stats.at && Date.now() - ffmpeg.stats.at < 10000 ? ffmpeg.stats : null,
   viewer: !!chrome.proc, taqat: !!taqat.proc, camera,
@@ -302,7 +308,7 @@ http.createServer(async (req, res) => {
     // For uptime monitors (UptimeRobot): public, no secrets. 200 only while frames really flow to YouTube.
     if (p === '/healthz') {
       const s = ffmpeg.stats, fresh = s.at && Date.now() - s.at < 15000;
-      const ok = cfg.want && ffmpeg.proc && fresh && s.fps >= 20;
+      const ok = cfg.want && ffmpeg.proc && fresh && s.fps >= OUT_FPS * 0.66;
       const why = !cfg.want ? 'stopped from dashboard' : !ffmpeg.proc ? 'encoder not running' : !fresh ? 'no frames' : 'low fps ' + s.fps;
       return send(res, ok ? 200 : 503, ok ? 'TAQAT_STREAM_OK' : 'TAQAT_STREAM_DOWN: ' + why, 'text/plain');
     }
@@ -375,7 +381,7 @@ http.createServer(async (req, res) => {
       if (typeof b.ytVideo === 'string' && b.ytVideo !== cfg.ytVideo) { cfg.ytVideo = b.ytVideo.trim(); ytReset(); yt.nextTry = 0; }
       // restart ffmpeg only if the stream destination or quality really changed
       const streamChanged = before !== cfg.server + '|' + cfg.key + '|' + cfg.bitrate;
-      if (Number(b.bitrate)) cfg.bitrate = Math.max(1000, Math.min(6000, Number(b.bitrate)));
+      if (Number(b.bitrate)) cfg.bitrate = Math.max(1000, Math.min(BR_MAX, Number(b.bitrate)));
       saveCfg();
       if (ffmpeg.proc && streamChanged) {
         ffmpeg.stop();
