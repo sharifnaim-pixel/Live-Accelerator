@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TAQAT · برنامج التوظيف عن بُعد</title>
+<style>
+:root{--blue:#1b5fa8;--navy:#0a1530;--yellow:#f8b81c;--bg:#eef2f9;--card:#fff;--soft:#f0f4fb;--tx:#101c36;--mut:#67738c;--line:#dfe6f2;--red:#e5393f}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-family:"Segoe UI",Tahoma,sans-serif}
+#screen{position:absolute;left:50%;top:50%;width:1920px;height:1080px;background:var(--bg);transform-origin:center;padding:24px;display:grid;gap:20px;grid-template-columns:330px 1fr 330px;grid-template-rows:96px 626px 1fr}
+.card{background:var(--card);border-radius:20px;box-shadow:0 2px 14px #1b3a6b14;padding:20px}
+h2{font-size:19px;border-inline-start:5px solid var(--yellow);padding-inline-start:10px;line-height:1.2}
+header{grid-column:1/-1;display:flex;align-items:center;gap:20px;padding:12px 28px}
+.logo{font-size:44px;font-weight:800;letter-spacing:10px;color:var(--blue);direction:ltr}.logo i{font-style:normal;color:var(--yellow)}
+.title{margin-inline-end:auto;border-inline-start:1px solid var(--line);padding-inline-start:20px}.title b{font-size:26px;display:block}.title span{color:var(--mut)}
+.pill{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;padding:10px 16px;font-size:15px;color:var(--mut)}
+.pill b{font-size:24px;color:var(--tx)}.ic{width:34px;height:34px;border-radius:10px;background:var(--yellow);display:grid;place-items:center}
+.bar{height:6px;background:var(--line);border-radius:9px;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:var(--yellow);transition:width .5s}
+.timer{border:2px solid var(--yellow)}.timer b{font-size:38px;direction:ltr;display:block;line-height:1.1;font-variant-numeric:tabular-nums}
+aside{display:flex;flex-direction:column;gap:18px;min-height:0}
+.big{font-size:96px;font-weight:800;line-height:1.1}.big+span{color:var(--mut);font-size:17px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 14px}.two div{background:var(--soft);border-radius:12px;padding:8px 12px;font-size:14px;color:var(--mut)}.two b{display:block;font-size:32px;color:var(--tx)}
+#ticks{display:flex;gap:2px;height:20px}#ticks i{flex:1;border-radius:3px;background:var(--line)}#ticks i.on{background:var(--yellow)}
+.talent{flex:1}.talent .hd{display:flex;justify-content:space-between;align-items:center;color:var(--mut);margin-bottom:14px}
+.av{width:58px;height:58px;border-radius:50%;background:var(--yellow);display:grid;place-items:center;font-size:24px;font-weight:700;flex:none}
+.who{display:flex;gap:12px;align-items:center}.who b{font-size:22px;display:block}
+.tag{display:inline-block;background:#fff3d1;border-radius:8px;padding:2px 8px;font-size:13px}
+.qr{width:82px;height:82px;border:3px dashed var(--tx);border-radius:10px;background:#fff;display:grid;place-items:center;font-size:13px;font-weight:700;flex:none;color:var(--tx)}
+.qrrow{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:14px;font-size:14px}
+#stage{position:relative;background:var(--navy);border:3px solid var(--blue);border-radius:22px;overflow:hidden;display:grid;place-items:center;color:#8d9bc0;text-align:center}
+#media,#media>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border:0}
+.ph .ic{width:70px;height:70px;font-size:32px;margin:auto}.ph b{display:block;font-size:30px;margin-top:14px}
+#live{position:absolute;top:18px;right:18px;background:var(--red);color:#fff;border-radius:12px;padding:8px 18px;font-weight:800;font-size:20px;z-index:2}
+#live.after{background:var(--yellow);color:var(--tx)}
+.fl{position:absolute;bottom:20px;font-size:40px;animation:up 3s ease-out forwards;z-index:2}@keyframes up{to{transform:translateY(-420px);opacity:0}}
+#alert{position:absolute;bottom:20px;left:20px;width:500px;background:#fffffff2;color:var(--tx);border-radius:18px;padding:18px 20px;display:flex;gap:16px;align-items:center;text-align:right;z-index:3;border-bottom:7px solid var(--yellow);transition:.5s}
+#alert.hide{opacity:0;transform:translateY(30px)}#alert .amt{margin-inline-start:auto;font-size:44px;font-weight:800;color:var(--yellow);direction:ltr}
+.chat{flex:1;display:flex;flex-direction:column;min-height:0}
+.hd2{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.pf{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:7px;color:#fff;font-size:13px;font-weight:800;direction:ltr}.yt{background:#e5252a}.fb{background:#1877f2}.in{background:#0a66c2}
+#msgs{flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;min-height:0}
+.msg{background:var(--soft);border-radius:12px;padding:8px 12px;font-size:15px;flex:none}.msg div{display:flex;gap:8px;align-items:center;font-weight:700;color:var(--blue)}.msg small{margin-inline-start:auto;color:var(--mut);font-weight:400}
+.reacts{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px 0}.reacts span{background:var(--soft);border-radius:20px;padding:4px 12px;font-size:14px}
+.give{background:var(--yellow);border-radius:16px;padding:12px 14px;display:flex;gap:10px;justify-content:space-between;align-items:center;font-size:13px}.give b{display:block;font-size:18px}
+footer{grid-column:1/-1;display:flex;flex-direction:column;gap:12px;min-height:0}
+.logos{display:flex;gap:14px}.logos span{flex:1;background:var(--card);border-radius:10px;padding:5px;text-align:center;color:var(--mut);font-size:13px}
+.wall{flex:1;padding:14px 20px;min-height:0;display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:10px;align-items:center}.tabs h2{margin-inline-end:12px}
+.tabs button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:20px;padding:4px 16px;cursor:pointer;color:var(--mut)}.tabs button.on{background:var(--yellow);border-color:var(--yellow);color:var(--tx);font-weight:700}
+.row{display:flex;gap:10px;flex:1;min-height:0}
+.cta{width:330px;flex:none;padding:12px 16px;font-size:13px}.cta .qr{width:96px;height:96px}
+#members{flex:1;display:grid;grid-template-columns:repeat(10,1fr);gap:10px;min-width:0}
+.m{position:relative;background:var(--soft);border:1px solid var(--line);border-radius:14px;text-align:center;padding:12px 4px;font-size:15px;font-weight:700;overflow:hidden}
+.m .av{margin:0 auto 8px;background:var(--blue);color:#fff}.m small{display:block;font-weight:400;color:var(--mut)}
+.m.hired{border:2px solid var(--yellow);background:#fff8e3}
+.stamp{position:absolute;top:30px;left:-8px;right:-8px;transform:rotate(-12deg);background:var(--yellow);padding:4px;font-weight:800;font-size:15px}
+html.dark{--bg:#060d1f;--card:#0f1b38;--soft:#172649;--tx:#eef3ff;--mut:#98a7c9;--line:#263761;--blue:#5aa2ec}
+html.dark .tabs button{background:var(--soft)}html.dark .tabs button.on{background:var(--yellow);color:#101c36}
+html.dark .tag,html.dark .m.hired{background:#3a3016}
+html.dark .qr,html.dark .give,html.dark .stamp,html.dark .ic,html.dark #alert,html.dark #live.after{color:#101c36}
+html.dark .m .av{background:#1b5fa8}
+[dir=ltr] .logo{margin-inline-end:6px}
+.av{position:relative;overflow:hidden}.av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.qr canvas,.qr img{max-width:100%}
+#demo{position:fixed;bottom:6px;left:6px;background:var(--red);color:#fff;border-radius:6px;padding:3px 10px;font-size:12px;z-index:9}
+</style>
+</head>
+<body>
+<div id="screen">
+  <header class="card">
+    <div class="logo">TA<i>Q</i>AT</div>
+    <div class="title"><b>برنامج التوظيف عن بُعد</b><span><span id="total1"></span> موهبة من غزة جاهزة للعمل الآن</span></div>
+    <div class="pill"><span class="ic">💼</span><span><b id="earned"></b> دخل الأعضاء · <span id="contracts"></span> عقود</span></div>
+    <div class="pill"><span class="ic">🎁</span><div><b id="raised"></b> من هدف <span id="goal"></span><div class="bar"><i id="goalBar"></i></div></div></div>
+    <div class="pill"><span class="ic">⏱</span><span><b id="days"></b> يوماً على نهاية البرنامج</span></div>
+    <div class="pill timer"><span class="ic">⏱</span><div>منذ بدء البث<b id="timer">00:00:00</b></div></div>
+  </header>
+
+  <aside>
+    <div class="card">
+      <h2>الأعضاء المحتاجين للتوظيف</h2>
+      <div style="display:flex;align-items:baseline;gap:12px"><div class="big" id="left"></div><span>من أصل <span id="total2"></span> عضواً</span></div>
+      <div class="two"><div>تم توظيفهم<b id="hired"></b></div><div>نسبة التوظيف<b id="rate"></b></div></div>
+      <div id="ticks"></div>
+    </div>
+    <div class="card talent" id="talent"></div>
+  </aside>
+
+  <section id="stage">
+    <div id="media"></div>
+    <div id="live">● مباشر</div>
+    <div id="alert" class="hide"></div>
+  </section>
+
+  <aside>
+    <div class="card chat">
+      <div class="hd2"><h2>الدردشة المجمّعة</h2><span><span class="pf yt">▶</span> <span class="pf in">in</span> <span class="pf fb">f</span></span></div>
+      <div id="msgs"></div>
+      <div class="reacts" id="reacts"></div>
+      <div class="give"><div><b>🎁 ادعم البرنامج</b>امسح الرمز للتبرع<br><b style="font-size:13px" id="giveLink"></b></div><div class="qr">QR</div></div>
+    </div>
+  </aside>
+
+  <footer>
+    <div class="logos" id="logos"></div>
+    <div class="card wall">
+      <div class="tabs" id="tabs"></div>
+      <div class="row">
+        <div id="members"></div>
+        <div class="give cta"><div><span>💼 للشركات</span><b>وظّف موهبة من غزة</b>امسح لملفات الأعضاء<br><b style="font-size:12px" id="hireLink"></b></div><div class="qr">QR</div></div>
+      </div>
+    </div>
+  </footer>
+</div>
+<div id="demo">بيانات تجريبية — لا تبثّها</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="viewer.js"></script>
+</body>
+</html>

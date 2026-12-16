@@ -1,0 +1,9 @@
+# ملفات شخصية لا تخص المنصة
+*.mp4
+*.jpg
+*.jpeg
+*.png
+data.backup.json
+live-hub.html
+viewer-old.html
+media/*
