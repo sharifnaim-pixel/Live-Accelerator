@@ -1,0 +1,49 @@
+# Run from this folder:  cp .env.example .env  →  edit .env  →  docker compose up -d --build
+# See docs/DEPLOY.md for the full server setup.
+# A second copy (e.g. staging) can run beside it from another folder: see docs/STAGING.md.
+services:
+  taqat-stream:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        UID: ${HOST_UID:-1000}
+    container_name: ${STACK_NAME:-taqat}-stream
+    restart: unless-stopped
+    shm_size: 1gb
+    environment:
+      TZ: ${TZ:-Asia/Gaza}
+      YT_CHANNEL: ${YT_CHANNEL:-}
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-15177}:8080"   # only the reverse proxy on this host reaches it
+    volumes:
+      - ./data:/app/data            # stream key, API key and screen data (never commit)
+      - ./media:/app/taqat/media    # break-time images and videos
+    depends_on:
+      - mediamtx
+    deploy:
+      resources:
+        limits:
+          cpus: "${STREAM_CPUS:-3.5}"
+          memory: 3g
+    cpu_shares: ${STREAM_CPU_SHARES:-1024}   # lower for staging so the live stream always wins
+
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    container_name: ${STACK_NAME:-taqat}-mediamtx
+    restart: unless-stopped
+    ports:
+      # RTMP in from the hall's OBS. 127.0.0.1 = only through the SSH tunnel (default, safest).
+      - "${RTMP_BIND:-127.0.0.1}:${RTMP_PORT:-1935}:1935"
+      # Guests' media straight from their browsers (must be open in the firewall)
+      - "${WEBRTC_PORT:-8189}:${WEBRTC_PORT:-8189}/udp"
+      - "${WEBRTC_PORT:-8189}:${WEBRTC_PORT:-8189}/tcp"
+      # Guests' WHIP/WHEP signalling: only Caddy reaches it (https://<domain>/rtc/)
+      - "127.0.0.1:${RTC_HTTP_PORT:-18889}:8889"
+    environment:
+      # Remote guests (WebRTC): the public IP browsers connect to, and the media port (UDP + TCP).
+      MTX_WEBRTCADDITIONALHOSTS: ${WEBRTC_PUBLIC_IP:?set WEBRTC_PUBLIC_IP in .env}
+      MTX_WEBRTCLOCALUDPADDRESS: ":${WEBRTC_PORT:-8189}"
+      MTX_WEBRTCLOCALTCPADDRESS: ":${WEBRTC_PORT:-8189}"
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro

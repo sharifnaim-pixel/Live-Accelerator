@@ -1,0 +1,39 @@
+# ينسخ كل ملفات الريبو إلى الريبو العام بعد أي دفع على main.
+# يحتاج السر PUBLIC_REPO_TOKEN: توكن classic بصلاحيتي public_repo وworkflow.
+name: Mirror public files
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-public
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: github.repository == 'AlaaMhammad/taqat-live-stream'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TOKEN: ${{ secrets.PUBLIC_REPO_TOKEN }}
+      TARGET: sharifnaim-pixel/Live-Accelerator
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Copy the public files
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::warning::Secret PUBLIC_REPO_TOKEN is missing, nothing was copied"; exit 0; fi
+          git remote add public "https://x-access-token:${TOKEN}@github.com/${TARGET}.git"
+          git fetch -q --depth=1 public main
+          parent=$(git rev-parse FETCH_HEAD)
+          tree=$(git rev-parse 'HEAD^{tree}')
+          if [ "$(git rev-parse "$parent^{tree}")" = "$tree" ]; then echo "No change in the public files"; exit 0; fi
+          export GIT_AUTHOR_NAME="$(git log -1 --format=%an)" GIT_AUTHOR_EMAIL="$(git log -1 --format=%ae)"
+          export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+          new=$(git log -1 --format=%B | git commit-tree "$tree" -p "$parent")
+          git push -q public "$new:refs/heads/main"

@@ -1,0 +1,37 @@
+# Add this block to /etc/caddy/Caddyfile (replace the domain), then run:
+#   bash deploy/caddy/set-password.sh     # creates /etc/caddy/taqat-auth.caddy and reloads Caddy
+# Caddy gets the HTTPS certificate by itself once the domain's DNS A record points at this server.
+
+live.example.com {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Frame-Options DENY
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+	request_body {
+		max_size 4GB
+	}
+	# Uptime monitor (UptimeRobot): public, says only whether the stream is up
+	handle /healthz {
+		reverse_proxy 127.0.0.1:15177
+	}
+	# Remote guests: their invite page and its status (each needs the guest's secret token)
+	@join path /join/* /api/join/*
+	handle @join {
+		reverse_proxy 127.0.0.1:15177
+	}
+	# Guests' WebRTC signalling (WHIP/WHEP) to mediamtx; mediamtx asks the controller for every token
+	handle_path /rtc/* {
+		reverse_proxy 127.0.0.1:18889
+	}
+	# Everything else needs the dashboard login
+	handle {
+		import /etc/caddy/taqat-auth.caddy
+		reverse_proxy 127.0.0.1:15177 {
+			flush_interval -1
+		}
+	}
+}

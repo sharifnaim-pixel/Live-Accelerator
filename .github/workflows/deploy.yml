@@ -1,0 +1,71 @@
+# Deploys the stream to the server over SSH. Setup: docs/DEPLOY.md, section "النشر التلقائي من GitHub".
+# - Every push to main that touches the app deploys to the live server.
+# - "Run workflow" (Actions tab) deploys by hand, to live or to the staging copy (docs/STAGING.md).
+# Does nothing until the repository variable DEPLOY_HOST is set, so forks and new repos stay quiet.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'streaming-pc/**'
+      - '**/*.md'
+      - '**/*.pdf'
+      - 'design-brief.html'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Where to deploy
+        type: choice
+        options: [live, staging]
+        default: live
+
+concurrency:
+  group: deploy-${{ inputs.target || 'live' }}
+  cancel-in-progress: false   # never stop a deploy half way
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: ${{ vars.DEPLOY_HOST != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ inputs.target || 'live' }}
+    env:
+      TARGET: ${{ inputs.target || 'live' }}
+      HOST: ${{ vars.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+      PORT: ${{ vars.DEPLOY_SSH_PORT || '22' }}
+      LIVE_PATH: ${{ vars.DEPLOY_PATH || '~/taqat-live-stream' }}
+      STAGING_PATH: ${{ vars.STAGING_PATH || '~/taqat-staging' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: SSH key and known host
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          [ -n "$SSH_KEY" ] || { echo "::error::Secret DEPLOY_SSH_KEY is missing"; exit 1; }
+          [ -n "$KNOWN_HOSTS" ] || { echo "::error::Secret DEPLOY_KNOWN_HOSTS is missing (output of: ssh-keyscan -p $PORT $HOST, run from a trusted machine)"; exit 1; }
+          [ -n "$DEPLOY_USER" ] || { echo "::error::Variable DEPLOY_USER is missing"; exit 1; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host target\n  HostName %s\n  User %s\n  Port %s\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n  ServerAliveInterval 15\n' \
+            "$HOST" "$DEPLOY_USER" "$PORT" > ~/.ssh/config
+
+      - name: Copy the code and restart the stream
+        run: |
+          if [ "$TARGET" = staging ]; then P="$STAGING_PATH"; else P="$LIVE_PATH"; fi
+          case "$P" in *[[:space:]\;\&\|\`\$]*) echo "::error::Deploy path must not contain spaces or shell characters"; exit 1;; esac
+          echo "Deploying $(git rev-parse --short HEAD) to $TARGET ($P)"
+          # Only tracked files travel: deploy/.env, deploy/data and deploy/media on the server are never touched.
+          git archive --format=tar HEAD | ssh target "mkdir -p $P && tar -C $P -xf - && bash $P/deploy/remote-deploy.sh"
+
+      - name: Clean up
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

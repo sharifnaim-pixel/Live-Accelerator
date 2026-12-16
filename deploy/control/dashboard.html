@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TAQAT · التحكم بالبث</title>
+<style>
+:root{--blue:#1b5fa8;--navy:#0a1530;--yellow:#f8b81c;--bg:#eef2f9;--card:#fff;--tx:#101c36;--mut:#67738c;--line:#dfe6f2;--red:#e5393f;--green:#1f9d55}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--tx);font:15px/1.5 "Segoe UI",Tahoma,sans-serif}
+header{background:var(--navy);color:#fff;padding:14px 24px;display:flex;align-items:center;gap:14px}
+header b{font-size:20px;letter-spacing:3px;color:var(--yellow)}
+header span{color:#b8c3da}
+header a{margin-inline-start:auto;color:#fff;text-decoration:none;border:1px solid #ffffff44;border-radius:8px;padding:6px 12px}
+main{max-width:1200px;margin:24px auto;padding:0 16px;display:grid;grid-template-columns:1fr 380px;gap:18px}
+section{background:var(--card);border-radius:14px;padding:18px;border:1px solid var(--line)}
+h2{font-size:16px;border-inline-start:4px solid var(--yellow);padding-inline-start:9px;margin-bottom:14px}
+.col{display:flex;flex-direction:column;gap:18px}
+#state{display:flex;align-items:center;gap:12px;font-size:22px;font-weight:700}
+.dot{width:16px;height:16px;border-radius:50%;background:#9aa5b8}
+.on .dot{background:var(--red);box-shadow:0 0 0 6px #e5393f33;animation:p 1.4s infinite}
+.wait .dot{background:var(--yellow)}
+@keyframes p{50%{box-shadow:0 0 0 10px #e5393f11}}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
+.stats div{background:var(--bg);border-radius:10px;padding:8px 10px}
+.stats small{color:var(--mut);display:block;font-size:12px}
+.stats b{font-size:17px;direction:ltr;display:block;text-align:right}
+button{font:inherit;border:0;border-radius:10px;padding:10px 16px;cursor:pointer;font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+.go{background:var(--red);color:#fff}.stop{background:var(--navy);color:#fff}
+.sec{background:var(--bg);color:var(--tx)}.y{background:var(--yellow);color:var(--navy)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+#prev{width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;display:block;object-fit:contain}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input,select{width:100%;font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;direction:ltr;text-align:left}
+select{direction:rtl;text-align:right}
+.hint{font-size:12px;color:var(--mut);margin-top:6px}
+#msg{min-height:22px;font-size:13px;margin-top:8px}
+.err{color:var(--red)}.ok{color:var(--green)}
+pre{background:var(--navy);color:#c9d4ea;border-radius:10px;padding:10px;font-size:12px;max-height:180px;overflow:auto;direction:ltr;text-align:left;white-space:pre-wrap}
+ul{list-style:none;padding:0;display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
+li{display:flex;align-items:center;gap:8px;background:var(--bg);border-radius:9px;padding:7px 10px;font-size:13px}
+li code{flex:1;direction:ltr;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li button{padding:4px 9px;font-size:12px}
+.g{flex-wrap:wrap}.g .nm{flex:1;min-width:120px}.g .nm small{display:block;color:var(--mut)}
+.pill{font-size:12px;font-weight:700;border-radius:99px;padding:2px 9px;background:#9aa5b833;color:var(--mut)}
+.pill.ok{background:#1f9d5522;color:var(--green)}
+.tog.on{background:var(--red);color:#fff}
+progress{width:100%;height:8px}
+.keyok{color:var(--green);font-weight:600}.keyno{color:var(--red);font-weight:600}
+@media(max-width:900px){main{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header><b>TAQAT</b><span>التحكم بالبث من السيرفر</span><a href="/admin" target="_blank">لوحة إدارة المحتوى ↗</a></header>
+<main>
+ <div class="col">
+  <section>
+   <div id="state"><i class="dot"></i><span id="stateTx">…</span><small id="camTx" style="margin-inline-start:auto;font-size:14px;font-weight:600"></small></div>
+   <div class="stats">
+    <div><small>مدة البث</small><b id="up">—</b></div>
+    <div><small>الفريمات</small><b id="fps">—</b></div>
+    <div><small>معدل البت</small><b id="br">—</b></div>
+    <div><small>السرعة</small><b id="sp">—</b></div>
+   </div>
+   <div class="row">
+    <button class="go" id="startBtn">● ابدأ البث</button>
+    <button class="stop" id="stopBtn">■ أوقف البث</button>
+    <button class="sec" id="reloadBtn" title="يعيد تحميل شاشة المشاهد على السيرفر">⟳ إعادة تحميل الشاشة</button>
+   </div>
+   <div id="msg"></div>
+  </section>
+  <section>
+   <h2>ما يراه المشاهدون الآن</h2>
+   <img id="prev" alt="معاينة الشاشة">
+   <p class="hint">صورة من شاشة السيرفر، تتحدث كل 3 ثوانٍ.</p>
+  </section>
+  <section>
+   <h2>سجل البث</h2>
+   <pre id="log">—</pre>
+  </section>
+ </div>
+ <div class="col">
+  <section>
+   <h2>ضيوف من برّا (عبر رابط)</h2>
+   <p class="hint" style="margin:0 0 8px">أضف الضيف وأرسل له الرابط. يفتحه من المتصفح (موبايل أو كمبيوتر) بلا تطبيق، ويظهر على الشاشة متى فعّلت "على الشاشة". القاعة تسمعهم من <a href="/hall" target="_blank">شاشة القاعة ↗</a>.</p>
+   <div class="row" style="gap:8px"><input id="gName" placeholder="اسم الضيف" style="direction:rtl;text-align:right;flex:1;min-width:120px"><input id="gTitle" placeholder="الصفة (اختياري)" style="direction:rtl;text-align:right;flex:1;min-width:120px"><button class="y" id="gAdd">+ إضافة</button></div>
+   <ul id="guests" style="margin-top:10px;max-height:none"></ul>
+  </section>
+  <section>
+   <h2>وجهة البث</h2>
+   <label>المنصة</label>
+   <select id="svc">
+    <option value="rtmps://a.rtmps.youtube.com:443/live2">YouTube</option>
+    <option value="rtmps://live-api-s.facebook.com:443/rtmp">Facebook</option>
+    <option value="custom">رابط RTMP آخر…</option>
+   </select>
+   <div id="customBox" hidden><label>رابط الخادم</label><input id="server" placeholder="rtmp://…"></div>
+   <label>مفتاح البث <span id="keyState"></span></label>
+   <input id="key" type="password" autocomplete="off" placeholder="الصق المفتاح هنا (يُحفظ على السيرفر فقط)">
+   <label>معدل البت (kbps)</label>
+   <input id="bitrate" type="number" min="1000" max="6000" step="250">
+   <p class="hint">3500 مناسب لـ 720p. يُحفظ المفتاح على السيرفر ولا يظهر هنا بعد الحفظ.</p>
+   <div class="row" style="margin-top:12px"><button class="y" id="saveBtn">حفظ</button><button class="sec" id="clearKey">مسح المفتاح</button></div>
+  </section>
+  <section>
+   <h2>دردشة يوتيوب على الشاشة</h2>
+   <p id="ytState" class="hint" style="font-size:14px;margin:0 0 6px"></p>
+   <label>مفتاح YouTube Data API <span id="ytKeyState"></span></label>
+   <input id="ytKey" type="password" autocomplete="off" placeholder="الصق مفتاح API هنا (يُحفظ على السيرفر فقط)">
+   <label>رابط البث على يوتيوب (اختياري)</label>
+   <input id="ytVideo" placeholder="اتركه فارغاً ليُكتشف البث الحالي من القناة تلقائياً">
+   <label>معرّف القناة</label>
+   <input id="ytChannel" placeholder="UC…">
+   <p class="hint">التعليقات والسوبر تشات تظهر على الشاشة تلقائياً. حفظ هذه الإعدادات لا يقطع البث.</p>
+   <div class="row" style="margin-top:12px"><button class="y" id="ytSave">حفظ</button><button class="sec" id="ytClear">مسح المفتاح</button></div>
+  </section>
+  <section>
+   <h2>ملفات الاستراحة (media)</h2>
+   <input id="file" type="file" accept=".mp4,.webm,.jpg,.jpeg,.png" multiple style="direction:rtl">
+   <progress id="upbar" value="0" max="1" hidden></progress>
+   <p class="hint">بعد الرفع أضِف الملف في قائمة التشغيل بلوحة الإدارة هكذا: <code>media/اسم-الملف</code></p>
+   <ul id="files" style="margin-top:10px"></ul>
+  </section>
+ </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const api = (p, o = {}) => fetch(p, { ...o, headers: { 'X-Taqat': '1', ...(o.headers || {}) } })
+  .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status); return j; });
+const msg = (t, cls = 'ok') => { $('msg').className = cls; $('msg').textContent = t; };
+const dur = ms => { const s = Math.floor(ms / 1000); return [s / 3600 | 0, (s / 60 | 0) % 60, s % 60].map(n => String(n).padStart(2, '0')).join(':'); };
+let S = {}, cfgLoaded = false;
+
+function render() {
+  const st = $('state');
+  st.className = S.live ? 'on' : S.want ? 'wait' : '';
+  $('stateTx').textContent = S.live ? 'البث مباشر الآن' : S.want ? 'يعيد الاتصال…' : 'البث متوقف';
+  $('up').textContent = S.live && S.since ? dur(Date.now() - S.since) : '—';
+  $('fps').textContent = S.stats ? S.stats.fps : '—';
+  $('br').textContent = S.stats ? S.stats.bitrate : '—';
+  $('sp').textContent = S.stats ? S.stats.speed : '—';
+  $('startBtn').disabled = S.want; $('stopBtn').disabled = !S.want;
+  $('keyState').innerHTML = S.hasKey ? '<span class="keyok">✓ محفوظ</span>' : '<span class="keyno">غير محفوظ</span>';
+  $('log').textContent = (S.log || []).join('\n') || '—';
+  const c = S.camera || {};
+  $('camTx').textContent = c.ready ? '📷 كاميرا OBS متصلة' : '📷 الكاميرا غير متصلة';
+  $('camTx').style.color = c.ready ? 'var(--green)' : 'var(--mut)';
+  if (!S.viewer) msg('شاشة المشاهد غير جاهزة على السيرفر بعد…', 'err');
+  const y = S.youtube || {};
+  $('ytKeyState').innerHTML = y.hasKey ? '<span class="keyok">✓ محفوظ</span>' : '<span class="keyno">غير محفوظ</span>';
+  $('ytState').textContent = !y.hasKey ? 'الدردشة الحقيقية غير مفعّلة: ضع مفتاح API.'
+    : y.connected ? `✓ متصلة بالبث${y.viewers != null ? ' · 👁 ' + y.viewers + ' مشاهد' : ''}${y.likes != null ? ' · 👍 ' + y.likes : ''} · ${y.messages} رسالة`
+    : (y.error || 'تبحث عن البث المباشر…');
+  $('ytState').style.color = y.connected ? 'var(--green)' : y.error ? 'var(--red)' : 'var(--mut)';
+  if (!cfgLoaded) {
+    cfgLoaded = true;
+    $('ytVideo').value = y.video || ''; $('ytChannel').value = y.channel || '';
+    const known = [...$('svc').options].some(o => o.value === S.server);
+    $('svc').value = known ? S.server : 'custom'; $('server').value = S.server; $('customBox').hidden = known;
+    $('bitrate').value = S.bitrate;
+  }
+}
+const poll = () => api('/api/status').then(s => { S = s; render(); }).catch(() => msg('لا اتصال بالسيرفر', 'err'));
+setInterval(poll, 2000); poll();
+setInterval(() => { if (S.live) $('up').textContent = dur(Date.now() - S.since); }, 1000);
+
+const prev = () => { const i = new Image(); i.onload = () => { $('prev').src = i.src; setTimeout(prev, 3000); }; i.onerror = () => setTimeout(prev, 5000); i.src = '/api/preview?t=' + Date.now(); };
+prev();
+
+$('startBtn').onclick = () => api('/api/start', { method: 'POST' }).then(s => { S = s; render(); msg('جارٍ بدء البث…'); }).catch(e => msg(e.message, 'err'));
+$('stopBtn').onclick = () => { if (confirm('إيقاف البث المباشر؟')) api('/api/stop', { method: 'POST' }).then(s => { S = s; render(); msg('تم إيقاف البث'); }).catch(e => msg(e.message, 'err')); };
+$('reloadBtn').onclick = () => api('/api/reload-viewer', { method: 'POST' }).then(() => msg('يعاد تحميل الشاشة…')).catch(e => msg(e.message, 'err'));
+$('svc').onchange = () => { $('customBox').hidden = $('svc').value !== 'custom'; };
+const saveCfg = body => api('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  .then(s => { S = s; render(); $('key').value = ''; msg('تم الحفظ'); }).catch(e => msg(e.message, 'err'));
+$('saveBtn').onclick = () => saveCfg({ server: $('svc').value === 'custom' ? $('server').value : $('svc').value, key: $('key').value, bitrate: +$('bitrate').value });
+$('ytSave').onclick = () => saveCfg({ ytKey: $('ytKey').value, ytVideo: $('ytVideo').value, ytChannel: $('ytChannel').value }).then(() => { $('ytKey').value = ''; });
+$('ytClear').onclick = () => { if (confirm('مسح مفتاح YouTube API من السيرفر؟')) saveCfg({ clearYtKey: true }); };
+$('clearKey').onclick = () => { if (confirm('مسح مفتاح البث من السيرفر؟')) saveCfg({ clearKey: true }); };
+
+const fmt = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : (b / 1e6).toFixed(1) + ' MB';
+function loadFiles() {
+  api('/api/media').then(list => {
+    $('files').innerHTML = '';
+    if (!list.length) $('files').innerHTML = '<li>لا توجد ملفات بعد</li>';
+    for (const f of list) {
+      const li = document.createElement('li'), c = document.createElement('code'), s = document.createElement('small'), b = document.createElement('button');
+      c.textContent = 'media/' + f.name; s.textContent = fmt(f.size); b.textContent = 'حذف'; b.className = 'sec';
+      b.onclick = () => confirm('حذف ' + f.name + '؟') && api('/api/media?name=' + encodeURIComponent(f.name), { method: 'DELETE' }).then(loadFiles).catch(e => msg(e.message, 'err'));
+      li.append(c, s, b); $('files').append(li);
+    }
+  }).catch(() => {});
+}
+loadFiles();
+
+// ----- remote guests -----
+function loadGuests() {
+  api('/api/guests').then(list => {
+    const ul = $('guests'); ul.innerHTML = '';
+    if (!list.length) ul.innerHTML = '<li>لا يوجد ضيوف بعد</li>';
+    for (const g of list) {
+      const li = document.createElement('li'); li.className = 'g';
+      const nm = document.createElement('div'); nm.className = 'nm'; nm.append(g.name);
+      if (g.title) { const t = document.createElement('small'); t.textContent = g.title; nm.append(t); }
+      const st = document.createElement('span'); st.className = 'pill' + (g.connected ? ' ok' : ''); st.textContent = g.connected ? '● متصل' : 'غير متصل';
+      const tog = document.createElement('button'); tog.className = 'sec tog' + (g.onScreen ? ' on' : '');
+      tog.textContent = g.onScreen ? '● على الشاشة' : 'إظهار على الشاشة';
+      tog.onclick = () => api('/api/guests/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: g.id, onScreen: !g.onScreen }) }).then(loadGuests).catch(e => msg(e.message, 'err'));
+      const cp = document.createElement('button'); cp.className = 'sec'; cp.textContent = 'نسخ الرابط';
+      cp.onclick = () => navigator.clipboard.writeText(g.link).then(() => msg('تم نسخ رابط ' + g.name + '. أرسله له فقط.'), () => prompt('انسخ الرابط:', g.link));
+      const rm = document.createElement('button'); rm.className = 'sec'; rm.textContent = 'حذف';
+      rm.onclick = () => confirm('حذف ' + g.name + '؟ رابطه يتوقف فوراً.') && api('/api/guests/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: g.id }) }).then(loadGuests).catch(e => msg(e.message, 'err'));
+      li.append(nm, st, tog, cp, rm); ul.append(li);
+    }
+  }).catch(() => {});
+}
+loadGuests(); setInterval(loadGuests, 4000);
+$('gAdd').onclick = () => api('/api/guests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: $('gName').value, title: $('gTitle').value }) })
+  .then(() => { $('gName').value = $('gTitle').value = ''; msg('تمت إضافة الضيف: انسخ رابطه وأرسله له'); loadGuests(); }).catch(e => msg(e.message, 'err'));
+
+$('file').onchange = async () => {
+  for (const f of $('file').files) {
+    await new Promise(done => {
+      const x = new XMLHttpRequest();
+      x.open('POST', '/api/media?name=' + encodeURIComponent(f.name)); x.setRequestHeader('X-Taqat', '1');
+      $('upbar').hidden = false;
+      x.upload.onprogress = e => { $('upbar').value = e.loaded / e.total; };
+      x.onload = () => { msg(x.status === 200 ? 'تم رفع ' + f.name : 'فشل رفع ' + f.name, x.status === 200 ? 'ok' : 'err'); done(); };
+      x.onerror = () => { msg('فشل رفع ' + f.name, 'err'); done(); };
+      x.send(f);
+    });
+  }
+  $('upbar').hidden = true; $('file').value = ''; loadFiles();
+};
+</script>
+</body>
+</html>

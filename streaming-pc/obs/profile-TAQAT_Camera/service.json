@@ -1,0 +1,9 @@
+{
+    "type": "rtmp_custom",
+    "settings": {
+        "server": "rtmp://127.0.0.1:19350/",
+        "key": "cam",
+        "use_auth": false,
+        "bwtest": false
+    }
+}
