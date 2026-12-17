@@ -54,8 +54,10 @@ $('themeBtn').onclick = () => {
 $('collapse').onclick = () => {
   root.classList.toggle('mini');
   try { localStorage.setItem('taqat-mini', root.classList.contains('mini') ? '1' : '0'); } catch {}
-  $('collapse').setAttribute('aria-label', root.classList.contains('mini') ? 'توسيع القائمة' : 'طي القائمة');
+  paintCollapse();
 };
+const paintCollapse = () => { const t = root.classList.contains('mini') ? 'توسيع القائمة' : 'طي القائمة'; $('collapse').setAttribute('aria-label', t); $('collapse').title = t; };
+paintCollapse();
 $('burger').onclick = () => root.classList.add('drawer');
 $('scrim').onclick = () => root.classList.remove('drawer');
 // labels as tooltips while the sidebar is collapsed
@@ -681,4 +683,92 @@ route();
 loadAccount();
 loadData();
 loadGuests();
+})();
+
+// ---------------- selects ----------------
+// Every <select class="select"> gets our own dropdown (the browser's list can't be styled). The native select stays
+// as the value's home: code keeps reading/setting .value and listening to "change", and the button follows it.
+(function () {
+  const VAL = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+  const IDX = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex');
+  let open = null;   // { sel, menu, btn }
+  const close = (focus) => {
+    if (!open) return; const o = open; open = null;
+    o.menu.remove(); o.btn.setAttribute('aria-expanded', 'false'); o.btn.classList.remove('on');
+    if (focus) o.btn.focus();
+  };
+  const pick = (sel, i) => {
+    if (i < 0 || i >= sel.options.length || sel.options[i].disabled) return;
+    const changed = IDX.get.call(sel) !== i;
+    IDX.set.call(sel, i); sel._dd.paint();
+    if (changed) { sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); }
+  };
+  function openMenu(sel) {
+    close(); const btn = sel._dd.btn, r = btn.getBoundingClientRect();
+    const menu = document.createElement('div'); menu.className = 'dd-menu'; menu.setAttribute('role', 'listbox'); menu.dir = document.documentElement.dir || 'rtl';
+    [...sel.options].forEach((o, i) => {
+      const it = document.createElement('div'); it.className = 'dd-opt' + (o.selected ? ' sel' : '') + (o.disabled ? ' dis' : '');
+      it.setAttribute('role', 'option'); it.setAttribute('aria-selected', o.selected); it.dataset.i = i;
+      it.innerHTML = '<span></span><svg class="ic"><use href="#i-tick"/></svg>'; it.firstChild.textContent = o.textContent;
+      it.onmousedown = e => e.preventDefault();
+      it.onclick = () => { pick(sel, i); close(true); };
+      it.onmousemove = () => hl(i);
+      menu.append(it);
+    });
+    document.body.append(menu);
+    const below = innerHeight - r.bottom - 12, above = r.top - 12, h = Math.min(menu.scrollHeight, 320);
+    const up = below < h && above > below;
+    Object.assign(menu.style, { minWidth: r.width + 'px', maxHeight: Math.max(120, Math.min(320, up ? above : below)) + 'px',
+      top: (up ? r.top - Math.min(h, above) - 6 : r.bottom + 6) + 'px', left: Math.min(Math.max(8, r.right - Math.max(r.width, menu.offsetWidth)), innerWidth - menu.offsetWidth - 8) + 'px' });
+    if (menu.dir === 'ltr') menu.style.left = Math.min(r.left, innerWidth - menu.offsetWidth - 8) + 'px';
+    open = { sel, menu, btn, hi: IDX.get.call(sel) };
+    btn.setAttribute('aria-expanded', 'true'); btn.classList.add('on');
+    hl(open.hi, true);
+  }
+  function hl(i, scroll) {
+    if (!open) return; open.hi = i;
+    open.menu.querySelectorAll('.dd-opt').forEach(x => x.classList.toggle('hi', +x.dataset.i === i));
+    if (scroll) open.menu.querySelector('.dd-opt.hi')?.scrollIntoView({ block: 'nearest' });
+  }
+  const step = (sel, from, d) => { for (let i = from + d; i >= 0 && i < sel.options.length; i += d) if (!sel.options[i].disabled) return i; return from; };
+  function enhance(sel) {
+    if (sel._dd) return;
+    const wrap = document.createElement('div'); wrap.className = 'dd';
+    if (sel.getAttribute('style')) { wrap.setAttribute('style', sel.getAttribute('style')); wrap.classList.add('inline'); sel.removeAttribute('style'); }
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'select dd-btn';
+    btn.setAttribute('aria-haspopup', 'listbox'); btn.setAttribute('aria-expanded', 'false');
+    btn.innerHTML = '<span class="dd-t"></span><svg class="ic dd-c"><use href="#i-chev"/></svg>';
+    sel.parentNode.insertBefore(wrap, sel); wrap.append(sel, btn);
+    sel.classList.add('dd-native'); sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true');
+    const lab = sel.id && document.querySelector('label[for="' + sel.id + '"]');
+    if (lab) { lab.id = lab.id || sel.id + 'Lbl'; btn.setAttribute('aria-labelledby', lab.id + ' ' + (btn.id = sel.id + 'Btn')); lab.htmlFor = btn.id; }
+    const paint = () => { const o = sel.options[IDX.get.call(sel)]; btn.querySelector('.dd-t').textContent = o ? o.textContent : ''; btn.disabled = sel.disabled; };
+    sel._dd = { btn, paint };
+    // .value / .selectedIndex set from code, options replaced (innerHTML), disabled toggled: repaint
+    Object.defineProperty(sel, 'value', { get() { return VAL.get.call(this); }, set(v) { VAL.set.call(this, v); paint(); } });
+    Object.defineProperty(sel, 'selectedIndex', { get() { return IDX.get.call(this); }, set(v) { IDX.set.call(this, v); paint(); } });
+    new MutationObserver(paint).observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+    sel.addEventListener('change', paint);
+    btn.onclick = () => (open && open.sel === sel ? close() : openMenu(sel));
+    btn.onkeydown = e => {
+      const isOpen = open && open.sel === sel, k = e.key;
+      if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); const d = k === 'ArrowDown' ? 1 : -1;
+        if (!isOpen) { if (e.altKey) return openMenu(sel); return pick(sel, step(sel, IDX.get.call(sel), d)); }
+        hl(step(sel, open.hi, d), true); }
+      else if (k === 'Home' || k === 'End') { e.preventDefault(); const i = k === 'Home' ? step(sel, -1, 1) : step(sel, sel.options.length, -1); isOpen ? hl(i, true) : pick(sel, i); }
+      else if (k === 'Enter' || k === ' ') { e.preventDefault(); if (isOpen) { pick(sel, open.hi); close(true); } else openMenu(sel); }
+      else if (k === 'Escape' && isOpen) { e.preventDefault(); e.stopPropagation(); close(true); }
+      else if (k === 'Tab' && isOpen) close();
+      else if (k.length === 1 && /\S/.test(k)) {   // type to jump
+        const from = isOpen ? open.hi : IDX.get.call(sel), n = sel.options.length;
+        for (let j = 1; j <= n; j++) { const i = (from + j) % n; if (sel.options[i].textContent.trim().toLowerCase().startsWith(k.toLowerCase())) { isOpen ? hl(i, true) : pick(sel, i); break; } }
+      }
+    };
+    paint();
+  }
+  document.querySelectorAll('select.select').forEach(enhance);
+  document.addEventListener('mousedown', e => { if (open && !open.menu.contains(e.target) && !open.btn.contains(e.target)) close(); }, true);
+  addEventListener('resize', () => close());
+  document.addEventListener('scroll', e => { if (open && !open.menu.contains(e.target)) close(); }, true);
+  addEventListener('hashchange', () => close());
 })();

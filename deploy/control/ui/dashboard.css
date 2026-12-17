@@ -78,11 +78,10 @@ html.mini .nav a .badge.live{opacity:1;position:absolute;top:8px;inset-inline-en
 .mini-status small{color:var(--side-ink-2);font-size:12px;font-variant-numeric:tabular-nums}
 html.mini .mini-status{justify-content:center;padding:12px 0}
 html.mini .mini-status>div{display:none}
-.collapse{width:100%;height:42px;display:flex;align-items:center;justify-content:center;gap:10px;border:1px solid #ffffff12;border-radius:12px;background:transparent;color:var(--side-ink-2);cursor:pointer;transition:.2s;white-space:nowrap}
+.collapse{flex:none;width:34px;height:34px;margin-inline-start:auto;display:grid;place-items:center;border:1px solid #ffffff12;border-radius:10px;background:transparent;color:var(--side-ink-2);cursor:pointer;transition:.2s;white-space:nowrap}
 .collapse:hover{color:#fff;background:#ffffff0a}
 .collapse .ic{transition:transform .3s}
 html.mini .collapse .ic{transform:scaleX(-1)}
-html.mini .collapse .t{display:none}
 .scrim{display:none}
 
 /* ================= topbar ================= */
@@ -548,3 +547,69 @@ body.sheet-open .savebar{display:none}
 .me-err{color:var(--red);min-height:1.2em}
 body.sheet-open{overflow:hidden}
 @media (max-width:560px){.me-grid{grid-template-columns:minmax(0,1fr)}.me-photo{flex-direction:column;align-items:stretch}.me-av{margin:0 auto}.sheet-f{flex-wrap:wrap}}
+
+/* sidebar: the collapse button sits at the top beside the logo; collapsed, it shows over the Q on hover */
+.collapse .ic{width:18px;height:18px}
+html.mini .side-head{justify-content:center;padding:0}
+html.mini .side-head .collapse{position:absolute;inset:0;margin:auto;width:40px;height:40px;background:var(--side-bg);border-color:#ffffff1f;opacity:0}
+html.mini .side-head:hover .collapse,html.mini .side-head .collapse:focus-visible{opacity:1}
+@media (max-width:1024px){html.mini .side-head{justify-content:flex-start;padding:0 20px}}
+
+/* selects: our own dropdown (see dashboard.js «selects») */
+.dd{position:relative;width:100%}
+.dd.inline{display:inline-block;width:auto}
+.dd-native{position:absolute!important;inset:0;width:100%!important;height:100%!important;opacity:0;pointer-events:none}
+.select.dd-btn{display:flex;align-items:center;gap:10px;text-align:start;background-image:none;color:var(--ink);font:inherit;font-size:14px;white-space:nowrap}
+.dd-btn .dd-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.dd-btn .dd-c{width:16px;height:16px;flex:none;color:var(--ink-3);transition:transform .2s}
+.dd-btn.on{border-color:#f8b21a99;box-shadow:0 0 0 4px #f8b21a1c}
+.dd-btn.on .dd-c{transform:rotate(180deg);color:var(--gold)}
+.dd-btn:disabled{opacity:.55;cursor:not-allowed}
+.dd-menu{position:fixed;z-index:200;max-width:min(360px,calc(100vw - 16px));overflow:auto;padding:6px;border-radius:14px;background:var(--surface);border:1px solid var(--line-2);box-shadow:0 22px 50px -14px #000a,0 0 0 1px #0000000d;animation:dd-in .14s ease both;overscroll-behavior:contain}
+@keyframes dd-in{from{opacity:0;transform:translateY(-4px)}}
+.dd-opt{display:flex;align-items:center;gap:12px;min-height:38px;padding:0 12px;border-radius:9px;cursor:pointer;font-size:14px;white-space:nowrap;color:var(--ink)}
+.dd-opt span{flex:1}
+.dd-opt .ic{width:16px;height:16px;color:var(--gold);opacity:0}
+.dd-opt.hi{background:var(--surface-2)}
+.dd-opt.sel{font-weight:600}
+.dd-opt.sel .ic{opacity:1}
+.dd-opt.dis{opacity:.45;cursor:not-allowed}
+@media (forced-colors:active){.dd-opt.hi{outline:2px solid Highlight}}
+
+/* compact density on desktop: Full HD screens show more with less scrolling */
+@media (min-width:1025px){
+  :root{--top-h:62px}
+  body{font-size:14px}
+  .content{padding:18px 24px 28px}
+  .grid{gap:16px}
+  .card{padding:18px}
+  .card-h{margin-bottom:14px}
+  .card-h .chip-ic{width:34px;height:34px;border-radius:11px}
+  .btn{height:38px;padding:0 15px}
+  .btn.lg{height:44px;padding:0 20px;font-size:14.5px}
+  .input,.select,textarea.input{height:40px}
+  textarea.input{height:auto}
+  .select{background-position:18px 17px,13px 17px}
+  html[dir=ltr] .select{background-position:calc(100% - 13px) 17px,calc(100% - 18px) 17px}
+  .field{margin-bottom:13px}
+  .hero{grid-template-columns:1.45fr 1fr;gap:22px;padding:20px 22px}
+  .hero h2{font-size:26px;margin:4px 0 2px}
+  .hero .big-clock{font-size:38px;margin:10px 0 2px}
+  .hero .meta{margin:10px 0 14px;gap:8px}
+  .hero .meta>span{padding:5px 10px}
+  .hero .shot{max-height:250px;justify-self:end;width:100%}
+  .kpis,.mini-kpis{gap:16px;margin-top:16px}
+  .kpi{min-height:128px;padding:16px 18px 14px}
+  .kpi .k-val{font-size:28px;margin-top:10px}
+  .kpi .ring{top:14px;inset-inline-end:14px;width:56px;height:56px}
+  .kpi .spark{height:40px}
+  .mini-kpi{padding:12px 16px;gap:12px}
+  .mini-kpi .chip-ic{width:36px;height:36px;border-radius:11px}
+  .mini-kpi b{font-size:18px}
+  .chart{height:220px}
+  .chart.sm{height:170px}
+  .table th{padding:10px 12px}
+  .table td{padding:6px 12px}
+  .table-wrap{max-height:calc(100vh - 300px)}
+  .person .av{width:30px;height:30px}
+}
