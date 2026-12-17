@@ -1,0 +1,57 @@
+// Adds the screen-share scenes to an OBS scene collection (OBS must be closed: it rewrites the file when it exits).
+//   node add-share-scenes.js [scene-collection.json]
+// Default: %APPDATA%\obs-studio\basic\scenes\TAQAT_Camera.json. A backup is written next to it first.
+// Scenes added (once; running it again changes nothing). OBS needs every source and scene name to differ:
+//   «شاشة اللابتوب»        the whole screen of this PC, with its sound
+//   «الشاشة + الكاميرا»   the screen, and the hall camera small in the corner
+const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const file = process.argv[2] || path.join(process.env.APPDATA || '', 'obs-studio', 'basic', 'scenes', 'TAQAT_Camera.json');
+const W = 1280, H = 720;   // the TAQAT Camera profile's canvas (streaming-pc/obs/profile-TAQAT_Camera)
+
+if (!process.argv[2] && process.platform === 'win32') {
+  const running = require('child_process').execSync('tasklist /FI "IMAGENAME eq obs64.exe" /NH').toString().includes('obs64.exe');
+  if (running) { console.error('OBS is open: close it first (it rewrites this file when it exits), then run this again.'); process.exit(1); }
+}
+const raw = fs.readFileSync(file, 'utf8'), j = JSON.parse(raw);
+const byName = n => j.sources.find(s => s.name === n);
+const camera = j.sources.find(s => s.id === 'dshow_input');
+if (!camera) { console.error('No camera source (dshow_input) in ' + file); process.exit(1); }
+
+const base = (name, id, settings, extra = {}) => ({
+  prev_ver: 553648131, name, uuid: crypto.randomUUID(), id, versioned_id: id, settings,
+  mixers: 255, sync: 0, flags: 0, volume: 1, balance: 0.5, enabled: true, muted: false,
+  'push-to-mute': false, 'push-to-mute-delay': 0, 'push-to-talk': false, 'push-to-talk-delay': 0,
+  hotkeys: {}, deinterlace_mode: 0, deinterlace_field_order: 0, monitoring_type: 0, private_settings: {}, ...extra
+});
+const need = (name, id, settings) => byName(name) || (j.sources.push(base(name, id, settings)), byName(name));
+
+const bg = need('خلفية', 'color_source_v3', { color: 4281341450, width: W, height: H });   // TAQAT navy
+const screen = need('التقاط الشاشة', 'monitor_capture', { method: 0, monitor: 0, capture_cursor: true });
+const sound = need('صوت الجهاز', 'wasapi_output_capture', { device_id: 'default' });
+
+// one item of a scene: the source fitted inside a box (bounds_type 2 = scale to inner bounds, keeps the ratio)
+const item = (src, id, x, y, w, h) => ({
+  name: src.name, source_uuid: src.uuid, visible: true, locked: false, rot: 0, scale_ref: { x: W, y: H },
+  align: 5, bounds_type: 2, bounds_align: 0, bounds_crop: false, crop_left: 0, crop_top: 0, crop_right: 0, crop_bottom: 0,
+  id, group_item_backup: false, pos: { x, y }, scale: { x: 1, y: 1 }, bounds: { x: w, y: h }, scale_filter: 'disable',
+  blend_method: 'default', blend_type: 'normal', show_transition: { duration: 0 }, hide_transition: { duration: 0 }, private_settings: {}
+});
+const scene = (name, items) => {
+  if (byName(name)) return false;
+  j.sources.push(base(name, 'scene', { id_counter: items.length, custom_size: false, items }, { mixers: 0 }));
+  j.scene_order.push({ name });
+  return true;
+};
+// A scene's sound sources are heard only while that scene is on air, so the PC's sound is off in the camera scenes.
+const PW = 320, PH = 180, M = 20;
+const added = [
+  scene('شاشة اللابتوب', [item(bg, 1, 0, 0, W, H), item(screen, 2, 0, 0, W, H), item(sound, 3, 0, 0, W, H)]) && 'شاشة اللابتوب',
+  scene('الشاشة + الكاميرا', [item(bg, 1, 0, 0, W, H), item(screen, 2, 0, 0, W, H), item(camera, 3, W - PW - M, H - PH - M, PW, PH), item(sound, 4, 0, 0, W, H)]) && 'الشاشة + الكاميرا'
+].filter(Boolean);
+
+if (!added.length) { console.log('Nothing to add: the scenes are already in ' + file); process.exit(0); }
+const backup = file.replace(/\.json$/, '') + '.before-share.json';
+if (!fs.existsSync(backup)) fs.copyFileSync(file, backup);
+const out = JSON.stringify(j, null, 4);
+fs.writeFileSync(file, raw.includes('\r\n') ? out.replace(/\n/g, '\r\n') : out);   // keep the file's line endings
+console.log('Added: ' + added.join('، ') + '\nFile: ' + file + '\nBackup: ' + backup);
