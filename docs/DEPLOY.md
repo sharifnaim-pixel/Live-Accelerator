@@ -82,6 +82,51 @@ curl -s localhost:15177/api/status
 
 راجع [streaming-pc/README.md](../streaming-pc/README.md): نفق الكاميرا وإعداد OBS.
 
+### أجهزة البث: من يحق له فتح نفق الكاميرا
+
+الفريق يضيف جهاز القاعة ويحذفه من الداشبورد (الإعدادات والأمان ← أجهزة البث) بمفتاحه العام، بلا مسؤول سيرفر. اللوحة تكتب الملف `deploy/data/stream_authorized_keys` (كتابة ثم rename، صلاحية 644)، سطراً لكل جهاز:
+
+```
+restrict,port-forwarding,permitopen="127.0.0.1:1935",command="/bin/false" ssh-ed25519 AAAA… Hall PC
+```
+
+- تقبل اللوحة `ssh-ed25519`، و`ssh-rsa` بطول 3072 بت أو أكثر. ترفض المفتاح الخاص ولا تحفظه ولا تسجّله، وتحذف أي خيارات قبل نوع المفتاح، والحد 10 أجهزة.
+- السيرفر لا يقرأ `~/.ssh` لأحد. يُضبط sshd مرة واحدة لمستخدم النفق `stream` ليقرأ هذا الملف.
+
+**مرة واحدة على السيرفر** (استبدل `DEPLOY_USER` بالمستخدم الذي يشغّل البث، ومسار الريبو إن اختلف):
+
+```bash
+sudo adduser --system --group --no-create-home --shell /usr/sbin/nologin stream
+sudo tee /etc/ssh/sshd_config.d/taqat-stream.conf >/dev/null <<'EOF'
+Match User stream
+    AuthorizedKeysFile none
+    AuthorizedKeysCommand /usr/bin/cat /home/DEPLOY_USER/taqat-live-stream/deploy/data/stream_authorized_keys
+    AuthorizedKeysCommandUser DEPLOY_USER
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+    AllowTcpForwarding local
+    PermitOpen 127.0.0.1:1935
+    PermitTTY no
+    X11Forwarding no
+    AllowAgentForwarding no
+    ForceCommand /bin/false
+EOF
+sudo sshd -t && sudo systemctl reload ssh
+```
+
+- **لماذا AuthorizedKeysCommand وليس AuthorizedKeysFile:** الملف يملكه مستخدم البث (الحاوية تكتب به)، وsshd في وضعه العادي (StrictModes) يرفض ملف مفاتيح لا يملكه `stream` أو root. الأمر يقرأ الملف كما هو باسم مالكه، وبلا مرور على مجلد home لـ `stream`.
+- sshd يقرأ الملف عند كل اتصال، فالإضافة والحذف يسريان على الاتصال التالي فوراً. الحذف لا يقطع اتصالاً قائماً؛ لقطعه: `sudo pkill -u stream sshd`.
+- القيود مزدوجة: البادئة في كل سطر، وكتلة `Match` (منفذ الكاميرا فقط، بلا shell ولا TTY).
+
+**التحقق:** بعد إضافة مفتاح جهاز من اللوحة:
+
+```bash
+ssh -i ~/.ssh/taqat_stream stream@SERVER                                    # يُغلق فوراً بلا shell
+ssh -N -i ~/.ssh/taqat_stream -L 19350:127.0.0.1:1935 stream@SERVER         # يبقى مفتوحاً: النفق يعمل
+```
+
+**آخر اتصال (اختياري):** إن كتب السيرفر الملف `deploy/data/stream_devices_seen` بسطر لكل اتصال `SHA256:<البصمة> <وقت ISO>`، تعرض اللوحة "آخر اتصال" لكل جهاز. بدونه تكتب "لا يُعرف آخر اتصال".
+
 ## 5.1 ضيوف من برّا (عبر رابط في المتصفح)
 
 ضيف من خارج القاعة ينضم إلى البث من رابط، كأنه اجتماع: بلا تطبيق ولا حساب، من موبايل أو كمبيوتر. يراه المشاهدون على الشاشة بجانب كاميرا القاعة، ويتحدث مع الموجودين في القاعة.
@@ -189,6 +234,8 @@ cd taqat-live-stream && git pull && bash deploy/remote-deploy.sh
 | `deploy/.env` | إعدادات السيرفر | لا |
 | `deploy/data/stream.json` | مفتاح البث ومفتاح YouTube API (صلاحية 600) | لا |
 | `deploy/data/data.json` | بيانات الشاشة من لوحة الإدارة | لا (أول مرة يُنسخ من `data.json` في الريبو) |
+| `deploy/data/stream_authorized_keys` | مفاتيح أجهزة البث كما يقرؤها sshd لمستخدم `stream` (صلاحية 644) | لا |
+| `deploy/data/stream_devices.json` | أسماء أجهزة البث وتواريخ إضافتها (صلاحية 600) | لا |
 | `deploy/media/` | صور وفيديوهات الاستراحة | لا |
 
 ## حل المشاكل

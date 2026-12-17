@@ -84,7 +84,7 @@ function route() {
   if (page === 'overview') { loadMetrics(); requestAnimationFrame(drawCharts); }
   if (page === 'media') loadFiles();
   if (page === 'guests') loadGuests();
-  if (page === 'settings') loadAccount();
+  if (page === 'settings') { loadAccount(); loadDevices(); }
   if (page === 'overview' || page === 'stream') startPreview();
 }
 addEventListener('hashchange', route);
@@ -407,7 +407,7 @@ async function loadMetrics() {
 }
 let mxTick = 0;
 setInterval(() => { if (page === 'overview' && !document.hidden && (range === '1h' || ++mxTick % 3 === 0)) loadMetrics(); }, 10000);
-const KIND_IC = { live: 'radio', stop: 'stop', warn: 'alert', camera: 'cam', guest: 'users', media: 'film', config: 'gear', login: 'shield', chat: 'chat' };
+const KIND_IC = { live: 'radio', stop: 'stop', warn: 'alert', camera: 'cam', guest: 'users', media: 'film', config: 'gear', login: 'shield', chat: 'chat', device: 'key' };
 function renderFeed() {
   const ul = $('feed'); ul.replaceChildren();
   if (!MX.events.length) { ul.innerHTML = `<li class="empty">${icon('pulse')}لا نشاطات بعد</li>`; return; }
@@ -452,6 +452,82 @@ document.querySelectorAll('[data-tbl]').forEach(b => b.onclick = () => {
 });
 
 // ---------------- account / settings ----------------
+// ---------- streaming devices: SSH public keys for the camera tunnel ----------
+const PRIVATE_RX = /-----BEGIN|PRIVATE KEY|PuTTY-User-Key-File/i;
+const DEV_HINT = $('devHint').innerHTML;
+const devHint = (msg, bad) => { const h = $('devHint'); if (msg) h.textContent = msg; else h.innerHTML = DEV_HINT; h.style.color = bad ? 'var(--red)' : ''; };
+const fmtDate = t => new Date(t).toLocaleString('ar', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+// a private key is caught here before it leaves the browser (the server refuses it too)
+$('devKey').oninput = () => {
+  const v = $('devKey').value;
+  if (PRIVATE_RX.test(v)) { $('devKey').value = ''; devHint('هذا هو المفتاح الخاص. الصق محتوى ملف .pub (المفتاح العام). مُسح النص ولم يُرسل.', true); }
+  else devHint();
+};
+$('devForm').onsubmit = async e => {
+  e.preventDefault();
+  const name = $('devName').value.trim(), key = $('devKey').value.trim();
+  if (!name) return devHint('اكتب اسماً للجهاز، مثل: جهاز القاعة', true);
+  if (!key) return devHint('الصق المفتاح العام', true);
+  if (PRIVATE_RX.test(key)) { $('devKey').value = ''; return devHint('هذا هو المفتاح الخاص. الصق محتوى ملف .pub (المفتاح العام).', true); }
+  $('devAdd').disabled = true;
+  try { const d = await post('/api/devices', { name, key }); $('devForm').reset(); devHint(); toast('أُضيف ' + d.name + '. يستطيع الاتصال خلال دقيقة'); loadDevices(); }
+  catch (err) { devHint(err.message, true); }
+  finally { $('devAdd').disabled = false; }
+};
+async function loadDevices() {
+  let r; try { r = await api('/api/devices'); } catch (e) { return fail(e); }
+  $('devCount').textContent = r.devices.length + ' / ' + r.max;
+  const list = $('devList'); list.replaceChildren();
+  if (!r.devices.length) { list.append(mk('div', 'dev-empty', 'لا يوجد جهاز بعد. أضف جهاز القاعة بمفتاحه العام حتى يبعث الكاميرا.')); return; }
+  for (const d of r.devices) {
+    const row = mk('div', 'dev-row'), ic = mk('span', 'chip-ic'); ic.innerHTML = icon('monitor');
+    const t = mk('div', 't'), top = mk('div', 'dev-top');
+    top.append(mk('b', null, d.name), mk('span', 'pill', d.type === 'ssh-ed25519' ? 'ED25519' : 'RSA ' + d.bits));
+    const fp = mk('span', 'fp', d.fingerprint); fp.title = d.fingerprint;
+    t.append(top, fp, mk('small', null, 'أُضيف ' + fmtDate(d.added) + ' · ' + (d.lastSeen ? 'آخر اتصال ' + fmtDate(d.lastSeen) : 'لا يُعرف آخر اتصال')));
+    const del = mk('button', 'btn sm danger'); del.type = 'button'; del.innerHTML = icon('trash'); del.append(' حذف');
+    del.onclick = async () => {
+      if (!await ask('حذف ' + d.name + '؟', 'لن يستطيع هذا الجهاز فتح نفق الكاميرا بعد الآن. إن كان متصلاً الآن يبقى اتصاله الحالي حتى ينقطع.', { ok: 'حذف الجهاز', danger: true })) return;
+      try { await api('/api/devices/' + encodeURIComponent(d.id), { method: 'DELETE' }); toast('حُذف ' + d.name); loadDevices(); } catch (e) { fail(e); }
+    };
+    row.append(ic, t, del); list.append(row);
+  }
+}
+// setup steps for the device, by its system; the server address is this dashboard's host
+function devSteps(os) {
+  const host = 'stream@' + location.hostname, ol = $('devSteps'); ol.replaceChildren();
+  document.querySelectorAll('#devOs button').forEach(b => { b.classList.toggle('on', b.dataset.os === os); b.setAttribute('aria-selected', b.dataset.os === os); });
+  const code = text => {
+    const box = mk('div', 'code'), c = mk('code', null, text), b = mk('button', 'btn sm ghost'); b.type = 'button'; b.title = 'نسخ'; b.innerHTML = icon('copy');
+    b.onclick = () => navigator.clipboard.writeText(text).then(() => toast('نُسخ'), () => toast('انسخه يدوياً', true));
+    box.append(c, b); return box;
+  };
+  const words = text => { const sp = mk('span'); text.split(/`([^`]+)`/).forEach((part, i) => { if (i % 2 === 0) sp.append(part); else { const b = mk('bdi', 'kbd', part); b.dir = 'ltr'; sp.append(b); } }); return sp; };
+  const step = (text, ...codes) => { const li = mk('li'); li.append(words(text), ...codes.map(code)); ol.append(li); };
+  const S = {
+    win: [
+      ['افتح `PowerShell` وأنشئ المفتاح. اضغط `Enter` عند سؤال كلمة السر مرتين: النفق يعمل وحده بلا كلمة سر.', 'ssh-keygen -t ed25519 -f "$env:USERPROFILE\\.ssh\\taqat_stream"'],
+      ['انسخ المفتاح العام، ثم الصقه في الخانة هنا واضغط «إضافة الجهاز».', 'Get-Content "$env:USERPROFILE\\.ssh\\taqat_stream.pub" | Set-Clipboard'],
+      ['في مجلد `streaming-pc` انسخ `tunnel-config.example.cmd` باسم `tunnel-config.cmd` وضع فيه هذين السطرين، ثم شغّل `camera-tunnel.cmd`. أول مرة اكتب `yes` لقبول بصمة السيرفر.', `set TAQAT_SERVER=${host}\r\nset TAQAT_SSH_OPTS=-i "%USERPROFILE%\\.ssh\\taqat_stream"`],
+      ['في OBS: الخادم `rtmp://127.0.0.1:19350/` والمفتاح `cam`، ثم `Start Streaming`.']
+    ],
+    mac: [
+      ['افتح `Terminal` وأنشئ المفتاح. اضغط `Enter` عند سؤال كلمة السر مرتين.', 'ssh-keygen -t ed25519 -f ~/.ssh/taqat_stream'],
+      ['انسخ المفتاح العام، ثم الصقه في الخانة هنا واضغط «إضافة الجهاز».', 'pbcopy < ~/.ssh/taqat_stream.pub'],
+      ['افتح نفق الكاميرا واترك النافذة مفتوحة. أول مرة اكتب `yes` لقبول بصمة السيرفر.', `ssh -N -o ServerAliveInterval=15 -i ~/.ssh/taqat_stream -L 19350:127.0.0.1:1935 ${host}`],
+      ['في OBS: الخادم `rtmp://127.0.0.1:19350/` والمفتاح `cam`، ثم `Start Streaming`.']
+    ],
+    linux: [
+      ['افتح الطرفية وأنشئ المفتاح. اضغط `Enter` عند سؤال كلمة السر مرتين.', 'ssh-keygen -t ed25519 -f ~/.ssh/taqat_stream'],
+      ['اعرض المفتاح العام وانسخ السطر كله، ثم الصقه في الخانة هنا واضغط «إضافة الجهاز».', 'cat ~/.ssh/taqat_stream.pub'],
+      ['افتح نفق الكاميرا واترك النافذة مفتوحة. أول مرة اكتب `yes` لقبول بصمة السيرفر.', `ssh -N -o ServerAliveInterval=15 -i ~/.ssh/taqat_stream -L 19350:127.0.0.1:1935 ${host}`],
+      ['في OBS: الخادم `rtmp://127.0.0.1:19350/` والمفتاح `cam`، ثم `Start Streaming`.']
+    ]
+  };
+  for (const [text, ...c] of S[os]) step(text, ...c);
+}
+document.querySelectorAll('#devOs button').forEach(b => { b.onclick = () => devSteps(b.dataset.os); });
+devSteps(/Mac/i.test(navigator.platform) ? 'mac' : /Linux|X11/i.test(navigator.platform) && !/Android/i.test(navigator.userAgent) ? 'linux' : 'win');
 async function loadAccount() {
   let a; try { a = await api('/api/account'); } catch { return; }
   const u = a.user || 'admin';

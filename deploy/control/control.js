@@ -2,7 +2,7 @@
 // streams it with ffmpeg, and serves the control dashboard on :8080.
 // It only listens inside the container; Caddy in front adds HTTPS. The login is our own (auth.js).
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
-const auth = require('./auth');
+const auth = require('./auth'), devices = require('./devices');
 
 const UI = path.join(__dirname, 'ui');
 const DATA = '/app/data', MEDIA = '/app/taqat/media', CFG = path.join(DATA, 'stream.json');
@@ -16,7 +16,7 @@ const M = { minutes: [], events: [] };   // minutes: [t, live%, camera%, fps, kb
 try { Object.assign(M, JSON.parse(fs.readFileSync(METRICS, 'utf8'))); } catch {}
 const saveMetrics = () => { try { fs.writeFileSync(METRICS + '.tmp', JSON.stringify(M)); fs.renameSync(METRICS + '.tmp', METRICS); } catch {} };
 setInterval(saveMetrics, 5 * 60000).unref();
-// kinds: live, stop, warn, camera, guest, media, config, login, chat
+// kinds: live, stop, warn, camera, guest, media, config, login, chat, device
 function event(kind, text) {
   M.events.push({ t: Date.now(), kind, text: String(text).slice(0, 160) });
   if (M.events.length > 300) M.events.splice(0, M.events.length - 300);
@@ -31,6 +31,7 @@ let cfg = { server: 'rtmps://a.rtmps.youtube.com:443/live2', key: '', want: fals
   ytKey: '', ytChannel: process.env.YT_CHANNEL || '', ytVideo: '' };
 try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG, 'utf8')) }; } catch {}
 if (!cfg.ytChannel && process.env.YT_CHANNEL) cfg.ytChannel = process.env.YT_CHANNEL;
+devices.init(DATA);   // (re)writes data/stream_authorized_keys for the camera tunnel's sshd
 const saveCfg = () => fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2), { mode: 0o600 });
 
 // ---------- supervised child processes ----------
@@ -425,6 +426,28 @@ http.createServer(async (req, res) => {
       return send(res, r.status, r.status === 200 ? { ok: true } : r.body);
     }
     if (p === '/api/account/logout-others' && req.method === 'POST') { auth.logoutOthers(req); return send(res, 200, auth.info(req)); }
+    // ----- streaming devices: SSH public keys allowed to open the camera tunnel (dashboard → الإعدادات والأمان) -----
+    if (p === '/api/devices' && req.method === 'GET') return send(res, 200, { devices: devices.list(), max: devices.MAX });
+    if (p === '/api/devices' && req.method === 'POST') {
+      // the body is never logged: if someone pastes a private key it is refused and dropped here
+      const b = await readJson(req).catch(() => ({}));
+      try {
+        const d = devices.add({ name: b.name, key: b.key });
+        log('stream device added', d.name, d.fingerprint); event('device', 'أُضيف جهاز بث: ' + d.name + ' (' + d.fingerprint.slice(0, 19) + '…)');
+        return send(res, 201, d);
+      } catch (e) {
+        if (e instanceof devices.KeyError) return send(res, 400, { error: e.message });
+        log('stream devices: cannot save', e.message); return send(res, 500, { error: 'تعذّر حفظ الجهاز على السيرفر' });
+      }
+    }
+    const dm = p.match(/^\/api\/devices\/([\w-]{1,20})$/);
+    if (dm && req.method === 'DELETE') {
+      let d;
+      try { d = devices.remove(dm[1]); } catch (e) { log('stream devices: cannot save', e.message); return send(res, 500, { error: 'تعذّر حذف الجهاز على السيرفر' }); }
+      if (!d) return send(res, 404, { error: 'الجهاز غير موجود' });
+      log('stream device removed', d.name, d.fingerprint); event('device', 'حُذف جهاز بث: ' + d.name);
+      return send(res, 200, { ok: true });
+    }
     // ----- the dashboard: one page with every section -----
     if (p === '/' || p === '/dashboard') { res.writeHead(302, { Location: '/admin' }); return res.end(); }
     if (p === '/admin') return send(res, 200, fs.readFileSync(path.join(UI, 'dashboard.html')), 'text/html');

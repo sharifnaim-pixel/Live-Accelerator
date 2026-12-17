@@ -381,6 +381,26 @@
        </div>
       </div>
      </div>
+     <div class="card s-12" id="devCard">
+      <div class="card-h"><span class="chip-ic"><svg class="ic"><use href="#i-key"/></svg></span><div class="h"><h3>أجهزة البث</h3><p>الأجهزة المسموح لها أن تبعث الكاميرا إلى السيرفر عبر نفق SSH. أضف جهاز القاعة بمفتاحه العام، واحذفه لتمنعه من الاتصال.</p></div></div>
+      <div class="dev-grid">
+       <form id="devForm" autocomplete="off" novalidate>
+        <div class="field"><label for="devName">اسم الجهاز</label><input class="input" id="devName" maxlength="40" placeholder="مثل: جهاز القاعة"></div>
+        <div class="field"><label for="devKey">المفتاح العام: محتوى ملف <bdi dir="ltr">taqat_stream.pub</bdi></label>
+         <textarea class="input ltr" id="devKey" rows="4" spellcheck="false" autocapitalize="off" placeholder="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA… "></textarea>
+         <p class="hint" id="devHint">سطر واحد يبدأ بـ <bdi dir="ltr">ssh-ed25519</bdi> أو <bdi dir="ltr">ssh-rsa</bdi>. لا تلصق المفتاح الخاص أبداً.</p></div>
+        <button class="btn gold" type="submit" id="devAdd"><svg class="ic"><use href="#i-plus"/></svg>إضافة الجهاز</button>
+        <p class="hint">يستطيع الجهاز الاتصال خلال دقيقة من إضافته. المفتاح يفتح نفق الكاميرا فقط: لا دخول إلى السيرفر ولا منافذ أخرى.</p>
+       </form>
+       <div class="dev-help">
+        <div class="lbl">كيف أجهّز الجهاز؟</div>
+        <div class="seg" id="devOs" role="tablist"><button type="button" data-os="win">Windows</button><button type="button" data-os="mac">macOS</button><button type="button" data-os="linux">Linux</button></div>
+        <ol class="dev-steps" id="devSteps"></ol>
+       </div>
+      </div>
+      <div class="dev-head"><b>الأجهزة المضافة</b><span class="pill" id="devCount">—</span></div>
+      <div class="dev-list" id="devList"></div>
+     </div>
     </div>
    </section>
   </main>
