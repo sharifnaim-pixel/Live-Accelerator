@@ -85,7 +85,6 @@ function route() {
   root.classList.remove('drawer'); $('userMenu').classList.remove('on'); $('content').scrollTop = 0;
   if (page === 'overview') { loadMetrics(); requestAnimationFrame(drawCharts); }
   if (page === 'media') loadFiles();
-  if (page === 'guests') loadGuests();
   if (page === 'settings') { loadAccount(); loadDevices(); }
   if (page === 'members') loadBgSync();
   if (page === 'overview' || page === 'stream') startPreview();
@@ -267,7 +266,7 @@ $('q').oninput = $('mCat').onchange = () => renderMembers();
 function renderMembers() {
   if (!D) return;
   const all = D.members, V = all.filter(m => !m.off), hired = V.filter(m => m.h).length;
-  $('mbTotal').textContent = n(all.length); $('mbShown').textContent = n(V.length); $('mbHired').textContent = n(hired); $('mbLeft').textContent = n(V.length - hired);
+  $('mbTotal').textContent = n(all.length); $('mbShown').textContent = $('mShown').textContent = n(V.length); $('mbHired').textContent = n(hired); $('mbLeft').textContent = n(V.length - hired);
   const q = $('q').value.trim().toLowerCase(), cat = $('mCat').value;
   const tb = $('members'); tb.replaceChildren();
   all.forEach((m, i) => {
@@ -481,45 +480,6 @@ const drop = $('drop');
 ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', e => upload([...e.dataTransfer.files]));
 
-// ---------------- guests ----------------
-let G = [];
-// guests on the screen are held back to match the hall camera
-const dTx = ms => (ms / 1000).toFixed(1) + ' ث';
-$('gDelay').oninput = () => { $('gDelayTx').textContent = dTx(+$('gDelay').value); };
-$('gDelay').onchange = () => post('/api/guests/delay', { ms: +$('gDelay').value }).then(r => toast('تأخير الضيوف على الشاشة: ' + dTx(r.ms))).catch(fail);
-async function loadDelay() { if (document.activeElement === $('gDelay')) return; try { const r = await api('/api/guests/delay'); $('gDelay').value = r.ms; $('gDelayTx').textContent = dTx(r.ms); } catch {} }
-async function loadGuests() {
-  loadDelay();
-  try { G = await api('/api/guests'); } catch { return; }
-  const conn = G.filter(g => g.connected).length;
-  $('mGuests').textContent = n(conn); $('nb-guests').textContent = G.length ? n(G.length) : '';
-  if (page !== 'guests') return;
-  const box = $('guests'); box.replaceChildren();
-  if (!G.length) { box.innerHTML = `<div class="card empty" style="grid-column:1/-1">${icon('users')}لا يوجد ضيوف بعد. أضف ضيفاً وأرسل له رابطه.</div>`; return; }
-  for (const g of G) {
-    const c = mk('div', 'card guest' + (g.connected ? ' conn' : '') + (g.onScreen ? ' onscreen' : ''));
-    const top = mk('div', 'g-top'), av = mk('span', 'g-av', (g.name || '?').trim().charAt(0)), nm = mk('div', 'g-n');
-    nm.append(mk('b', null, g.name), mk('small', null, g.title || 'ضيف'));
-    top.append(av, nm, mk('span', 'pill ' + (g.connected ? 'ok' : ''), g.sharing ? '● يشارك شاشته' : g.connected ? '● متصل' : 'غير متصل'));
-    const row = mk('div', 'g-row'); row.append(mk('span', null, 'على الشاشة'));
-    const sw = mk('label', 'switch'), x = mk('input'); x.type = 'checkbox'; x.checked = g.onScreen; sw.append(x);
-    x.onchange = () => post('/api/guests/update', { id: g.id, onScreen: x.checked }).then(() => { toast(x.checked ? 'سيظهر ' + g.name + ' على الشاشة' : 'أُخفي ' + g.name); loadGuests(); }).catch(fail);
-    row.append(sw);
-    const btns = mk('div', 'btn-row');
-    const cp = mk('button', 'btn sm'); cp.innerHTML = icon('copy') + 'نسخ الرابط';
-    cp.onclick = () => navigator.clipboard.writeText(g.link).then(() => toast('نُسخ رابط ' + g.name + '. أرسله له فقط.'), () => prompt('انسخ الرابط:', g.link));
-    const nl = mk('button', 'btn sm'); nl.innerHTML = icon('refresh') + 'رابط جديد';
-    nl.onclick = async () => { if (await ask('رابط جديد لـ ' + g.name + '؟', 'يتوقف الرابط القديم فوراً ويُقطع اتصاله إن كان متصلاً.', { ok: 'رابط جديد' })) post('/api/guests/update', { id: g.id, newLink: true }).then(() => { toast('أُنشئ رابط جديد'); loadGuests(); }).catch(fail); };
-    const rm = mk('button', 'btn sm danger'); rm.innerHTML = icon('trash'); rm.title = 'حذف';
-    rm.onclick = async () => { if (await ask('حذف ' + g.name + '؟', 'رابطه يتوقف فوراً.', { ok: 'حذف', danger: true })) post('/api/guests/remove', { id: g.id }).then(() => { toast('حُذف ' + g.name); loadGuests(); }).catch(fail); };
-    btns.append(cp, nl, rm);
-    c.append(top, row, btns); box.append(c);
-  }
-}
-$('gAdd').onclick = () => post('/api/guests', { name: $('gName').value, title: $('gTitle').value })
-  .then(() => { $('gName').value = $('gTitle').value = ''; toast('أُضيف الضيف: انسخ رابطه وأرسله له'); loadGuests(); }).catch(fail);
-setInterval(() => { if (!document.hidden) loadGuests(); }, 5000);
-
 // ---------------- metrics + charts (overview) ----------------
 let range = '24h', MX = null, showTable = {};
 const fmtT = t => new Date(t).toLocaleString(LOC, range === '1h' ? { hour: '2-digit', minute: '2-digit', second: '2-digit' } : range === '24h' ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -540,7 +500,7 @@ async function loadMetrics() {
 }
 let mxTick = 0;
 setInterval(() => { if (page === 'overview' && !document.hidden && (range === '1h' || ++mxTick % 3 === 0)) loadMetrics(); }, 10000);
-const KIND_IC = { live: 'radio', stop: 'stop', warn: 'alert', camera: 'cam', guest: 'users', media: 'film', config: 'gear', login: 'shield', chat: 'chat', device: 'key', members: 'sync' };
+const KIND_IC = { live: 'radio', stop: 'stop', warn: 'alert', camera: 'cam', media: 'film', config: 'gear', login: 'shield', chat: 'chat', device: 'key', members: 'sync' };
 function renderFeed() {
   const ul = $('feed'); ul.replaceChildren();
   if (!MX.events.length) { ul.innerHTML = `<li class="empty">${icon('pulse')}لا نشاطات بعد</li>`; return; }
@@ -687,7 +647,6 @@ $('outOthers').onclick = async () => { if (await ask('تسجيل خروج الأ
 route();
 loadAccount();
 loadData();
-loadGuests();
 
 // ---------------- selects ----------------
 // Every <select class="select"> gets our own dropdown (the browser's list can't be styled). The native select stays

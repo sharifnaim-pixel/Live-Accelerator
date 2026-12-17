@@ -20,15 +20,10 @@ live.example.com {
 	handle /healthz {
 		reverse_proxy 127.0.0.1:15177
 	}
-	# Remote guests: their invite page and its status (each needs the guest's secret token)
-	@join path /join/* /api/join/*
-	handle @join {
-		reverse_proxy 127.0.0.1:15177
-	}
-	# Guests' WebRTC signalling (WHIP/WHEP) to mediamtx; mediamtx asks the controller for every token
+	# WebRTC (WHEP) for the hall camera on the screen opened from the dashboard; mediamtx asks the controller for the token
 	handle_path /rtc/* {
 		reverse_proxy 127.0.0.1:18889 {
-			# mediamtx answers WHEP/WHIP with Location: /<path>/whep/<id>; keep it under /rtc/
+			# mediamtx answers WHEP with Location: /<path>/whep/<id>; keep it under /rtc/
 			header_down Location ^/ /rtc/
 		}
 	}

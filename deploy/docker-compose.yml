@@ -37,13 +37,13 @@ services:
     ports:
       # RTMP in from the hall's OBS. 127.0.0.1 = only through the SSH tunnel (default, safest).
       - "${RTMP_BIND:-127.0.0.1}:${RTMP_PORT:-1935}:1935"
-      # Guests' media straight from their browsers (must be open in the firewall)
+      # WebRTC media for the hall camera on «شاشة البث» outside the server (must be open in the firewall)
       - "${WEBRTC_PORT:-8189}:${WEBRTC_PORT:-8189}/udp"
       - "${WEBRTC_PORT:-8189}:${WEBRTC_PORT:-8189}/tcp"
-      # Guests' WHIP/WHEP signalling: only Caddy reaches it (https://<domain>/rtc/)
+      # WHEP signalling: only Caddy reaches it (https://<domain>/rtc/)
       - "127.0.0.1:${RTC_HTTP_PORT:-18889}:8889"
     environment:
-      # Remote guests (WebRTC): the public IP browsers connect to, and the media port (UDP + TCP).
+      # WebRTC («شاشة البث» from outside): the public IP browsers connect to, and the media port (UDP + TCP).
       MTX_WEBRTCADDITIONALHOSTS: ${WEBRTC_PUBLIC_IP:?set WEBRTC_PUBLIC_IP in .env}
       MTX_WEBRTCLOCALUDPADDRESS: ":${WEBRTC_PORT:-8189}"
       MTX_WEBRTCLOCALTCPADDRESS: ":${WEBRTC_PORT:-8189}"

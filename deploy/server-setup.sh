@@ -28,18 +28,18 @@ else
 fi
 
 if [ "$FIREWALL" = 1 ]; then
-  say "Firewall: SSH, HTTPS and the guests' WebRTC port (RTMP 1935 stays closed; the hall camera comes through the SSH tunnel)"
+  say "Firewall: SSH, HTTPS and the WebRTC port (RTMP 1935 stays closed; the hall camera comes through the SSH tunnel)"
   sudo ufw default deny incoming >/dev/null
   sudo ufw default allow outgoing >/dev/null
   sudo ufw allow OpenSSH >/dev/null
   sudo ufw allow 80/tcp >/dev/null
   sudo ufw allow 443/tcp >/dev/null
-  sudo ufw allow 8189/udp >/dev/null   # remote guests' video (WebRTC), see WEBRTC_PORT in deploy/.env
+  sudo ufw allow 8189/udp >/dev/null   # WebRTC for «شاشة البث» outside the server, see WEBRTC_PORT in deploy/.env
   sudo ufw allow 8189/tcp >/dev/null
   sudo ufw --force enable >/dev/null
   sudo ufw status | head -8
 else
-  say "Firewall: skipped (--no-firewall). In the cloud panel open only 22, 80, 443 (TCP) and 8189 (UDP+TCP, guests)."
+  say "Firewall: skipped (--no-firewall). In the cloud panel open only 22, 80, 443 (TCP) and 8189 (UDP+TCP, «شاشة البث»)."
 fi
 
 say "Docker"

@@ -1,12 +1,11 @@
 # Media relay for the stream server.
 # - cam:     the hall OBS publishes RTMP here (stream key "cam") through the SSH tunnel.
-# - hall:    the same camera with Opus audio (made by the controller), for WebRTC readers.
-# - g_<id>:  remote guests publish their camera from the browser (WebRTC/WHIP) with an invite link.
-# The TAQAT screen inside taqat-stream reads all of these and places them on the screen.
+# - hall:    the same camera with Opus audio (made by the controller), for the screen opened from the dashboard.
+# Guests are not here: they join a Zoom/Meet call on the hall PC and arrive inside OBS's picture.
 logLevel: info
 
 # Every publish/read is checked by the controller (deploy/control/control.js, /mtx-auth):
-# RTMP "cam" only through the tunnel, guests only with their own invite token,
+# RTMP "cam" only through the tunnel, "hall" over WebRTC only with the hall token,
 # everything from inside the stream container itself.
 authMethod: http
 authHTTPAddress: http://taqat-stream:8080/mtx-auth
@@ -32,7 +31,7 @@ rtsp: yes
 rtspTransports: [tcp]
 rtspAddress: :8554
 
-# Guests: signalling (WHIP/WHEP) goes through Caddy at https://<domain>/rtc/ ;
+# WebRTC: signalling (WHEP) goes through Caddy at https://<domain>/rtc/ ;
 # media goes straight to the server on WEBRTC_PORT (UDP, TCP fallback). Both set from deploy/.env.
 webrtc: yes
 webrtcAddress: :8889

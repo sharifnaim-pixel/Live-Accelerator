@@ -276,7 +276,7 @@ html[dir=rtl] .bar-meter i{background:linear-gradient(270deg,var(--gold),#ffd36b
 .feed .f-ic .ic{width:16px;height:16px}
 .feed .k-live .f-ic{background:var(--red-soft);color:var(--red)}
 .feed .k-warn .f-ic{background:var(--gold-soft);color:var(--gold)}
-.feed .k-camera .f-ic,.feed .k-guest .f-ic{background:var(--blue-soft);color:var(--blue)}
+.feed .k-camera .f-ic{background:var(--blue-soft);color:var(--blue)}
 .feed .k-login .f-ic,.feed .k-chat .f-ic{background:var(--green-soft);color:var(--green)}
 .feed p{font-size:13.5px;line-height:1.5}
 .feed small{color:var(--ink-3);font-size:12px}
@@ -361,19 +361,6 @@ html[dir=rtl] .bar-meter i{background:linear-gradient(270deg,var(--gold),#ffd36b
 .plist .n{width:26px;height:26px;border-radius:8px;background:var(--surface-3);display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--ink-2);flex:none}
 .plist .u{flex:1;direction:ltr;text-align:left;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .plist .btn{width:34px;padding:0}
-
-/* ================= guests ================= */
-.guests{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:16px}
-.guest{display:flex;flex-direction:column;gap:14px;padding:18px}
-.guest .g-top{display:flex;align-items:center;gap:12px}
-.guest .g-av{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-weight:700;font-size:17px;background:linear-gradient(145deg,#1e7bc6,#0a1630);color:#fff;position:relative;flex:none}
-.guest .g-av::after{content:"";position:absolute;bottom:-2px;inset-inline-end:-2px;width:13px;height:13px;border-radius:50%;background:var(--ink-3);border:2.5px solid var(--surface)}
-.guest.conn .g-av::after{background:var(--green)}
-.guest .g-n{flex:1;min-width:0}
-.guest .g-n b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.guest .g-n small{color:var(--ink-3);font-size:12.5px}
-.guest .g-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:var(--surface-2);font-size:13px}
-.guest.onscreen{border-color:#ff4d5a55;box-shadow:0 0 0 1px #ff4d5a33,var(--shadow)}
 
 /* ================= chat ================= */
 .msgs{list-style:none;display:flex;flex-direction:column;gap:10px}
@@ -487,11 +474,6 @@ html[dir=rtl] .toasts{transform:translateX(50%)}
 /* top bar: open the broadcast screen */
 .screen-btn{text-decoration:none;white-space:nowrap}
 @media (max-width:640px){.screen-btn span{display:none}.screen-btn{width:34px;padding:0;justify-content:center}}
-
-/* guests page: hold guests back to match the hall */
-.delay-row{display:flex;align-items:center;gap:16px;margin:6px 0 10px}
-.delay-row input[type=range]{flex:1;accent-color:#f8b21a;height:24px}
-.delay-row b{min-width:64px;text-align:center;font-size:18px}
 
 /* settings: streaming devices (SSH keys for the camera tunnel) */
 .dev-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}

@@ -133,69 +133,15 @@ async function camPoll(){
   let c=null;try{const r=await fetch('/api/camera',{cache:'no-store'});if(r.ok){const j=await r.json();if(j.ready&&j.url)c=j.url}}catch{}
   if(c!==cam){cam=c;stage()}
 }
-// ضيوف من برّا (من لوحة التحكم): يظهرون بجانب كاميرا القاعة. "hall" نسخة WebRTC من كاميرا القاعة بنفس تأخير الضيوف.
-let G={hall:null,hallWhep:null,delay:0,guests:[]};
-async function stagePoll(){
-  try{const r=await fetch('/api/stage',{cache:'no-store'});if(r.ok){const j=await r.json();if(JSON.stringify(j)!==JSON.stringify(G)){G=j;stage()}}}catch{}
-}
-function guestGrid(){
-  const tiles=[];
-  const camSrc=G.hall||cam;
-  if(camSrc)tiles.push({url:camSrc,whep:G.hall?G.hallWhep:null,name:'',title:''});
-  for(const g of G.guests)tiles.push({...g,delay:G.delay||0});
-  const media=t=>t.whep?`<video data-whep="${esc(t.whep)}" data-delay="${+t.delay||0}" autoplay playsinline></video>`:`<iframe src="${esc(t.url)}" allow="autoplay"></iframe>`;
-  const one=(t,x='')=>`<div class="gt${x}">${media(t)}${t.name?`<div class="gn"><b>${esc(t.name)}</b>${t.title?`<small>${esc(t.title)}</small>`:''}</div>`:''}</div>`;
-  // a guest sharing their screen: the screen big, everyone else in a column beside it
-  const sh=tiles.find(t=>t.sharing);
-  if(sh){
-    const rest=tiles.filter(t=>t!==sh);
-    if(!rest.length)return `<div class="gg">${one(sh,' share')}</div>`;
-    return `<div class="gg" style="grid-template-columns:1fr 24%;grid-template-rows:repeat(${Math.max(rest.length,3)},1fr)">`+
-      one(sh,' share" style="grid-row:1/-1')+rest.map(t=>one(t)).join('')+'</div>';
-  }
-  const n=tiles.length,cols=n<=1?1:n<=4?2:3,rows=Math.ceil(n/cols);
-  return `<div class="gg" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr)">`+tiles.map(t=>one(t)).join('')+'</div>';
-}
-/* The screen's own WebRTC players (WHEP). The hall reaches the server later than a guest (OBS → tunnel → relay),
-   so a guest's picture and voice are held back by G.delay ms (set in the dashboard) to stay in step with the hall. */
-let players=[];
-function closePlayers(){players.forEach(f=>f());players=[]}
-function connectPlayers(){document.querySelectorAll('#media video[data-whep]').forEach(v=>players.push(whepPlay(v,v.dataset.whep,+v.dataset.delay||0)))}
-function whepPlay(v,url,delay){
-  let pc=null,stop=false,t=null;
-  const retry=()=>{if(stop)return;try{pc&&pc.close()}catch{}clearTimeout(t);t=setTimeout(go,3000)};
-  const go=async()=>{
-    if(stop)return;
-    pc=new RTCPeerConnection();
-    pc.addTransceiver('video',{direction:'recvonly'});pc.addTransceiver('audio',{direction:'recvonly'});
-    const ms=new MediaStream();v.srcObject=ms;
-    pc.ontrack=e=>{
-      ms.addTrack(e.track);
-      if(delay){if('jitterBufferTarget' in e.receiver)e.receiver.jitterBufferTarget=delay;else e.receiver.playoutDelayHint=delay/1000}
-      v.play().catch(()=>{v.muted=true;v.play().catch(()=>{})});   // a normal browser only autoplays muted
-    };
-    pc.onconnectionstatechange=()=>{if(['failed','disconnected'].includes(pc.connectionState))retry()};
-    try{
-      await pc.setLocalDescription(await pc.createOffer());
-      await new Promise(ok=>{if(pc.iceGatheringState==='complete')return ok();const w=setTimeout(ok,2000);pc.addEventListener('icegatheringstatechange',()=>pc.iceGatheringState==='complete'&&(clearTimeout(w),ok()))});
-      const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/sdp'},body:pc.localDescription.sdp});
-      if(r.status!==201)throw new Error('whep '+r.status);
-      await pc.setRemoteDescription({type:'answer',sdp:await r.text()});
-    }catch{retry()}
-  };
-  go();
-  return()=>{stop=true;clearTimeout(t);try{pc&&pc.close()}catch{}};
-}
 function stage(){
   // في وضع التجربة نعرض شاشة البث المباشر دائماً، إلا إذا أُضيفت قائمة تشغيل
   // على سيرفر البث: الكاميرا متصلة = بث مباشر. انفصلت = قائمة "نعود قريباً" من لوحة الإدارة تتكرر (أو فيديو نعود قريباً إن كانت فارغة).
   // "مباشر" يدوياً يبقي مساحة البث، و"استراحة" يدوياً تعرض القائمة حتى مع اتصال الكاميرا.
-  const after=served?DATA.mode==='break'||(DATA.mode!=='live'&&!cam&&!G.guests.length):isAfter()&&!(DATA.demo&&!(cfg().list||[]).length);
-  const k=after?'a'+JSON.stringify(cfg().list):'live'+DATA.youtubeId+'|'+cam+'|'+JSON.stringify(G);
-  if(k===key)return;key=k;clearTimeout(pt);pi=0;closePlayers();
+  const after=served?DATA.mode==='break'||(DATA.mode!=='live'&&!cam):isAfter()&&!(DATA.demo&&!(cfg().list||[]).length);
+  const k=after?'a'+JSON.stringify(cfg().list):'live'+DATA.youtubeId+'|'+cam;
+  if(k===key)return;key=k;clearTimeout(pt);pi=0;
   $('liveTx').textContent=after?'نعود قريباً':'مباشر';$('live').className=after?'after':'';
   if(after)play();
-  else if(G.guests.length){$('media').innerHTML=guestGrid();connectPlayers()}
   else if(cam)$('media').innerHTML=`<iframe src="${esc(cam)}" allow="autoplay; fullscreen" style="background:#000"></iframe>`;
   else $('media').innerHTML=DATA.youtubeId?`<iframe src="https://www.youtube.com/embed/${encodeURIComponent(DATA.youtubeId)}?autoplay=1&mute=1" allow="autoplay"></iframe>`:PH('مساحة البث الحي');
 }
@@ -253,6 +199,6 @@ async function sync(){
   numbers();await sync();
   if(!served)talent();
   clock();wall();stage();setInterval(sync,2000);
-  if(served){camPoll();setInterval(camPoll,3000);stagePoll();setInterval(stagePoll,2000)}
+  if(served){camPoll();setInterval(camPoll,3000)}
 })();
 setInterval(clock,1000);setInterval(talent,10000);setInterval(nextWall,12000);setInterval(stage,5000);

@@ -122,7 +122,7 @@ function logoutOthers(req) {
 }
 
 // Routes reachable without a login. Everything else needs a session (or comes from inside the container).
-const PUBLIC = [/^\/healthz$/, /^\/login$/, /^\/api\/login$/, /^\/(api\/)?join\/[\w-]{20,64}$/, /^\/api\/join\/[\w-]{20,64}\/share$/, /^\/assets\/[\w.-]+$/, /^\/ui\/login\.[a-z]+$/, /^\/ui\/fonts\//, /^\/favicon\.(ico|svg)$/];
+const PUBLIC = [/^\/healthz$/, /^\/login$/, /^\/api\/login$/, /^\/assets\/[\w.-]+$/, /^\/ui\/login\.[a-z]+$/, /^\/ui\/fonts\//, /^\/favicon\.(ico|svg)$/];
 function gate(req, res, p) {
   if (isInternal(req) || PUBLIC.some(r => r.test(p))) return true;
   if (session(req)) return true;

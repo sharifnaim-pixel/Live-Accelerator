@@ -83,7 +83,6 @@
     <a href="#media" data-page="media"><svg class="ic"><use href="#i-film"/></svg><span class="t">الوسائط والاستراحة</span></a>
    </div>
    <div class="nav-group"><div class="nav-label">التفاعل</div>
-    <a href="#guests" data-page="guests"><svg class="ic"><use href="#i-users"/></svg><span class="t">الضيوف</span><span class="badge" id="nb-guests"></span></a>
     <a href="#chat" data-page="chat"><svg class="ic"><use href="#i-yt"/></svg><span class="t">يوتيوب</span></a>
    </div>
    <div class="nav-group"><div class="nav-label">النظام</div>
@@ -110,7 +109,6 @@
     <div class="menu" id="userMenu" role="menu">
      <div class="who"><b id="menuUser">admin</b><small id="menuSince"></small></div>
      <a href="#settings" role="menuitem"><svg class="ic"><use href="#i-shield"/></svg>الأمان وكلمة السر</a>
-     <a href="/hall" target="_blank" rel="noopener" role="menuitem"><svg class="ic"><use href="#i-hall"/></svg>شاشة القاعة</a>
      <button class="danger" id="logoutBtn" role="menuitem"><svg class="ic"><use href="#i-logout"/></svg>تسجيل الخروج</button>
     </div>
    </div>
@@ -153,7 +151,7 @@
     <div class="mini-kpis">
      <div class="card mini-kpi"><span class="chip-ic"><svg class="ic"><use href="#i-dollar"/></svg></span><div><b id="mEarned">—</b><small>قيمة مشاريع الفريلانس</small></div></div>
      <div class="card mini-kpi"><span class="chip-ic"><svg class="ic"><use href="#i-file"/></svg></span><div><b id="mContracts">—</b><small>متوسط قيمة المشروع</small></div></div>
-     <div class="card mini-kpi"><span class="chip-ic"><svg class="ic"><use href="#i-users"/></svg></span><div><b id="mGuests">—</b><small>ضيوف متصلون الآن</small></div></div>
+     <div class="card mini-kpi"><span class="chip-ic"><svg class="ic"><use href="#i-users"/></svg></span><div><b id="mShown">—</b><small>أعضاء ظاهرون على الشاشة</small></div></div>
      <div class="card mini-kpi"><span class="chip-ic"><svg class="ic"><use href="#i-chat"/></svg></span><div><b id="mLikes">—</b><small>إعجابات البث على يوتيوب</small></div></div>
     </div>
 
@@ -330,20 +328,6 @@
     </div>
    </section>
 
-   <!-- ================= guests ================= -->
-   <section class="page" data-page="guests" data-title="الضيوف" data-sub="ضيوف من خارج القاعة عبر رابط من المتصفح">
-    <div class="card" style="margin-bottom:20px">
-     <div class="card-h"><span class="chip-ic blue"><svg class="ic"><use href="#i-plus"/></svg></span><div class="h"><h3>دعوة ضيف</h3><p>أضف الضيف وأرسل له الرابط: يفتحه من الموبايل أو الكمبيوتر بلا تطبيق. القاعة تسمعهم من <a href="/hall" target="_blank" rel="noopener">شاشة القاعة</a>.</p></div></div>
-     <div class="btn-row"><input class="input" id="gName" placeholder="اسم الضيف" style="flex:1;min-width:160px"><input class="input" id="gTitle" placeholder="الصفة (اختياري)" style="flex:1;min-width:160px"><button class="btn gold" id="gAdd"><svg class="ic"><use href="#i-plus"/></svg>إضافة ضيف</button></div>
-    </div>
-    <div class="card" style="margin-bottom:20px">
-     <div class="card-h"><span class="chip-ic"><svg class="ic"><use href="#i-clock"/></svg></span><div class="h"><h3>مزامنة الضيوف مع القاعة</h3><p>كاميرا القاعة تصل متأخرة قليلاً عن الضيوف. أخّر الضيوف على شاشة البث بنفس المقدار حتى يظهر الحوار متزامناً. لا يؤثر على الحديث بين الضيف والقاعة.</p></div></div>
-     <div class="delay-row"><input type="range" id="gDelay" min="0" max="3000" step="100" aria-label="تأخير الضيوف"><b id="gDelayTx" class="ltr">—</b></div>
-     <p class="hint">طريقة الضبط: افتح «شاشة البث»، واطلب من أحد في القاعة أن يصفّق والضيف يصفّق معه. حرّك المؤشر حتى تظهر التصفيقتان معاً.</p>
-    </div>
-    <div class="guests" id="guests"></div>
-   </section>
-
    <!-- ================= chat ================= -->
    <section class="page" data-page="chat" data-title="يوتيوب" data-sub="عدد المشاهدين والإعجابات في الإحصائيات">
     <div class="grid g-12">
@@ -381,7 +365,6 @@
        <div class="card-h"><span class="chip-ic blue"><svg class="ic"><use href="#i-link"/></svg></span><div class="h"><h3>روابط النظام</h3></div></div>
        <div class="check-list">
         <a class="check-row" href="/viewer" target="_blank" rel="noopener" style="text-decoration:none"><svg class="ic"><use href="#i-monitor"/></svg><div class="t"><b>شاشة المشاهد</b><small>الصفحة التي تُبث على يوتيوب</small></div><svg class="ic"><use href="#i-ext"/></svg></a>
-        <a class="check-row" href="/hall" target="_blank" rel="noopener" style="text-decoration:none"><svg class="ic"><use href="#i-hall"/></svg><div class="t"><b>شاشة القاعة</b><small>لسماع الضيوف ورؤيتهم في القاعة</small></div><svg class="ic"><use href="#i-ext"/></svg></a>
         <a class="check-row" href="/healthz" target="_blank" rel="noopener" style="text-decoration:none"><svg class="ic"><use href="#i-pulse"/></svg><div class="t"><b>فحص الصحة</b><small>لمراقبة التوقف (UptimeRobot)</small></div><svg class="ic"><use href="#i-ext"/></svg></a>
        </div>
       </div>
