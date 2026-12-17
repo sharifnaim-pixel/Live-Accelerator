@@ -26,7 +26,18 @@ const base = (name, id, settings, extra = {}) => ({
 const need = (name, id, settings) => byName(name) || (j.sources.push(base(name, id, settings)), byName(name));
 
 const bg = need('خلفية', 'color_source_v3', { color: 4281341450, width: W, height: H });   // TAQAT navy
-const screen = need('التقاط الشاشة', 'monitor_capture', { method: 0, monitor: 0, capture_cursor: true });
+// OBS picks the screen by monitor_id (the monitor's device path); without it the capture stays blank.
+const monitorId = () => {
+  if (process.platform !== 'win32') return '';
+  try {
+    return require('child_process').execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'primary-monitor.ps1')]).toString().trim();
+  } catch { return ''; }
+};
+const mid = monitorId();
+const screen = need('التقاط الشاشة', 'monitor_capture', { method: 0, monitor_id: mid, capture_cursor: true });
+let fixed = false;   // a capture made by an older run of this script has no monitor_id: give it the primary screen
+if (mid && !screen.settings.monitor_id) { screen.settings.monitor_id = mid; delete screen.settings.monitor; fixed = true; }
+if (!mid) console.warn('Could not read the monitor id: in OBS, open «التقاط الشاشة» > Properties and choose the display.');
 const sound = need('صوت الجهاز', 'wasapi_output_capture', { device_id: 'default' });
 
 // one item of a scene: the source fitted inside a box (bounds_type 2 = scale to inner bounds, keeps the ratio)
@@ -49,6 +60,7 @@ const added = [
   scene('الشاشة + الكاميرا', [item(bg, 1, 0, 0, W, H), item(screen, 2, 0, 0, W, H), item(camera, 3, W - PW - M, H - PH - M, PW, PH), item(sound, 4, 0, 0, W, H)]) && 'الشاشة + الكاميرا'
 ].filter(Boolean);
 
+if (fixed) added.push('الشاشة الرئيسية لـ «التقاط الشاشة»');
 if (!added.length) { console.log('Nothing to add: the scenes are already in ' + file); process.exit(0); }
 const backup = file.replace(/\.json$/, '') + '.before-share.json';
 if (!fs.existsSync(backup)) fs.copyFileSync(file, backup);
