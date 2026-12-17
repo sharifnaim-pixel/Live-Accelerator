@@ -2,75 +2,231 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#081226">
 <title>TAQAT · انضم إلى البث</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--navy:#0a1530;--yellow:#f8b21a;--blue:#1e7bc6;--bg:#081226;--card:#0f1f42;--line:#24396b;--mut:#a9b8d6;--red:#e5303b;--green:#1f9d55}
-*{box-sizing:border-box;margin:0}
-body{background:var(--bg);color:#fff;font:16px/1.5 "Segoe UI",Tahoma,"Noto Sans Arabic",sans-serif;min-height:100vh}
-header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line)}
-header b{color:var(--yellow);letter-spacing:4px;font-size:20px}
-header span{color:var(--mut)}
-main{max-width:1100px;margin:0 auto;padding:18px;display:grid;grid-template-columns:1.2fr 1fr;gap:16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
-h1{font-size:22px;margin-bottom:2px}
-.sub{color:var(--mut);font-size:14px}
-video{width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;object-fit:cover;display:block}
-#me{transform:scaleX(-1)}
-.state{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;font-weight:700;font-size:14px;background:#ffffff14}
-.state i{width:10px;height:10px;border-radius:50%;background:#9aa5b8}
-.state.wait i{background:var(--yellow)}.state.on{background:var(--red)}.state.on i{background:#fff;animation:b 1.2s infinite}
-@keyframes b{50%{opacity:.3}}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
-button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:11px 18px;cursor:pointer}
-.go{background:var(--yellow);color:var(--navy)}.sec{background:#ffffff1a;color:#fff}.off{background:var(--red);color:#fff}
-button:disabled{opacity:.5;cursor:default}
-label{display:block;color:var(--mut);font-size:13px;margin:10px 0 4px}
-select{width:100%;font:inherit;padding:9px;border-radius:10px;border:1px solid var(--line);background:#081226;color:#fff}
-.tip{background:#f8b21a1f;border:1px solid #f8b21a55;color:#ffe2a3;border-radius:12px;padding:10px 12px;font-size:14px;margin-top:12px}
-#err{color:#ff8a9a;margin-top:10px;min-height:22px}
-.studio{position:relative}
-.studio .lbl{position:absolute;bottom:8px;inset-inline-start:8px;background:#000a;padding:2px 10px;border-radius:8px;font-size:13px}
-#others{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-#others video{aspect-ratio:16/9}
-.bad{max-width:520px;margin:80px auto;text-align:center}
-@media(max-width:860px){main{grid-template-columns:1fr}}
+/* TAQAT identity: navy canvas, gold accent, brand blue, live red (same tokens as the screen and the dashboard) */
+:root{
+  --bg:#081226;--bg-2:#0b1834;--surface:#0f1f42;--surface-2:#14295a;--line:#24396b;
+  --ink:#fff;--ink-2:#c9d4ea;--ink-3:#8fa1c4;
+  --gold:#f8b21a;--gold-ink:#0a1630;--blue:#1e7bc6;--red:#e5303b;--green:#2bb673;
+  --font:"Readex Pro","Noto Sans Arabic","Segoe UI",Tahoma,sans-serif;
+  --r:20px;--bar:88px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:radial-gradient(1200px 600px at 85% -10%,#1e7bc61f,transparent 60%),radial-gradient(900px 500px at 0% 110%,#f8b21a12,transparent 60%),var(--bg);
+  color:var(--ink);font:15px/1.5 var(--font);overflow:hidden;-webkit-font-smoothing:antialiased}
+button,select{font:inherit;color:inherit}
+.ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+[hidden]{display:none!important}
+
+/* ---------- top bar (lobby) ---------- */
+.top{height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 28px}
+.logo{height:30px;display:block}
+.clock{color:var(--ink-2);font-size:15px;direction:rtl;white-space:nowrap}
+.clock b{font-weight:500;color:var(--ink)}
+
+/* ---------- lobby (before joining) ---------- */
+.lobby{height:calc(100% - 72px);display:grid;grid-template-columns:minmax(0,1.45fr) minmax(300px,1fr);gap:48px;align-items:center;
+  max-width:1240px;margin:0 auto;padding:8px 32px 40px}
+.preview{position:relative;aspect-ratio:16/9;border-radius:var(--r);overflow:hidden;background:#030915;
+  box-shadow:0 30px 80px -30px #000c,0 0 0 1px #ffffff10}
+.preview video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.off-face{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(160deg,#0f1f42,#081226)}
+.avatar{width:120px;height:120px;border-radius:50%;display:grid;place-items:center;background:var(--blue);font-size:48px;font-weight:600}
+.preview .name{position:absolute;top:16px;inset-inline-start:18px;font-weight:500;text-shadow:0 1px 3px #000a}
+.preview .ctl{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);display:flex;gap:14px}
+.round{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;border:1px solid #ffffff59;background:#0a163080;
+  backdrop-filter:blur(8px);cursor:pointer;transition:background .15s,transform .1s;position:relative}
+.round:hover{background:#ffffff26}.round:active{transform:scale(.95)}
+.round.off{background:var(--red);border-color:var(--red)}
+.round .lvl{position:absolute;inset:-4px;border-radius:50%;border:3px solid var(--gold);opacity:0;transition:opacity .08s}
+.hint-perm{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--ink-2)}
+.hint-perm b{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
+
+.panel{display:flex;flex-direction:column;align-items:center;text-align:center;gap:18px}
+.panel h1{font-size:30px;font-weight:600;line-height:1.25}
+.panel .lead{color:var(--ink-2);max-width:360px}
+.guest{display:flex;align-items:center;gap:12px;padding:10px 18px 10px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--line)}
+.guest .av{width:40px;height:40px;border-radius:50%;background:var(--gold);color:var(--gold-ink);display:grid;place-items:center;font-weight:700}
+.guest b{display:block;font-weight:600;line-height:1.3}.guest small{color:var(--ink-3);font-size:13px}
+.hall-state{display:flex;align-items:center;gap:8px;color:var(--ink-2);font-size:14px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ink-3);flex:none}
+.dot.ok{background:var(--green);box-shadow:0 0 0 4px #2bb67326}
+.join{height:52px;padding:0 36px;border-radius:999px;border:0;cursor:pointer;font-weight:600;font-size:16px;color:var(--gold-ink);
+  background:linear-gradient(135deg,#ffcb52,#f8b21a 55%,#e39b00);box-shadow:0 14px 30px -14px #f8b21a;transition:filter .15s,transform .1s}
+.join:hover{filter:brightness(1.05)}.join:active{transform:scale(.98)}.join:disabled{opacity:.6;cursor:default}
+.link{background:none;border:0;color:var(--ink-2);display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:14px}
+.link:hover{color:var(--ink)}
+.tip{display:flex;gap:10px;align-items:flex-start;text-align:start;max-width:380px;padding:12px 14px;border-radius:14px;background:#f8b21a14;border:1px solid #f8b21a40;color:#ffe2a3;font-size:13.5px}
+.err{color:#ff9aa5;min-height:20px;font-size:14px}
+
+/* ---------- call (after joining) ---------- */
+.call{position:fixed;inset:0;display:grid;grid-template-rows:auto 1fr var(--bar);grid-template-columns:minmax(0,1fr)}
+.call-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px 0;min-width:0}
+.call-top .logo{height:24px;opacity:.95}
+.air{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border-radius:999px;font-size:14px;font-weight:500;background:#ffffff14;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.air i{width:8px;height:8px;border-radius:50%;background:var(--gold)}
+.air.on{background:var(--red)}.air.on i{background:#fff;animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.3}}
+.stage{position:relative;padding:14px 16px;min-height:0;display:grid;gap:12px;grid-auto-rows:1fr}
+.tile{position:relative;border-radius:16px;overflow:hidden;background:#030915;min-height:0;box-shadow:0 0 0 1px #ffffff0f}
+.tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#030915}
+.tile.cover video{object-fit:cover}
+.tile .tag{position:absolute;bottom:12px;inset-inline-start:12px;display:flex;align-items:center;gap:8px;max-width:calc(100% - 24px);
+  padding:5px 12px;border-radius:10px;background:#081226c7;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .tag small{color:var(--ink-3);font-weight:400}
+.tile.hall .tag{border-inline-start:3px solid var(--gold)}
+.tile .wait{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink-3);text-align:center;padding:16px}
+.empty{display:grid;place-items:center;text-align:center;color:var(--ink-2);border-radius:16px;border:1px dashed var(--line)}
+.empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:4px}
+/* your own picture: a floating tile, like Meet */
+.self{position:absolute;bottom:22px;inset-inline-end:28px;width:clamp(150px,20vw,260px);aspect-ratio:16/9;z-index:3;
+  box-shadow:0 18px 40px -12px #000d,0 0 0 1px #ffffff1f}
+.self video{transform:scaleX(-1);object-fit:cover}
+.self .off-face .avatar{width:54px;height:54px;font-size:22px}
+
+.bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 24px;gap:12px}
+.bar .meta{display:flex;align-items:center;gap:12px;white-space:nowrap;overflow:hidden;color:var(--ink-2)}
+.bar .meta b{color:var(--ink);font-weight:500}
+.bar .sep{width:1px;height:18px;background:var(--line)}
+.bar .btns{display:flex;gap:12px}
+.cbtn{width:52px;height:52px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;background:var(--surface-2);position:relative;transition:background .15s,transform .1s}
+.cbtn:hover{background:#1c3570}.cbtn:active{transform:scale(.95)}
+.cbtn.off{background:var(--red)}
+.cbtn.on{background:var(--gold);color:var(--gold-ink)}
+.self.sharing video{transform:none;object-fit:contain;background:#030915}
+.share-bar{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;border-radius:999px;
+  background:#081226e6;box-shadow:0 10px 30px -10px #000c,0 0 0 1px #f8b21a55;font-size:14px;white-space:nowrap}
+.share-bar button{height:32px;padding:0 14px;border-radius:999px;border:0;background:var(--gold);color:var(--gold-ink);font-weight:600;cursor:pointer}
+.cbtn.leave{width:76px;border-radius:999px;background:var(--red)}
+.cbtn.leave:hover{background:#ff4450}
+.cbtn .lvl{position:absolute;inset:-3px;border-radius:50%;border:3px solid var(--gold);opacity:0;transition:opacity .08s}
+.bar .end{display:flex;justify-content:flex-end}
+
+/* ---------- settings sheet ---------- */
+dialog{margin:auto;border:0;border-radius:24px;padding:24px;width:min(440px,calc(100% - 32px));background:var(--surface);color:var(--ink);
+  box-shadow:0 40px 90px -20px #000e,0 0 0 1px #ffffff14}
+dialog::backdrop{background:#030915b3;backdrop-filter:blur(4px)}
+dialog h2{font-size:20px;font-weight:600;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between}
+dialog label{display:block;color:var(--ink-3);font-size:13px;margin:14px 0 6px}
+dialog select{width:100%;height:46px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg-2)}
+.x{width:36px;height:36px;border-radius:50%;border:0;background:#ffffff12;display:grid;place-items:center;cursor:pointer}
+
+.bad{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px}
+.bad .box{max-width:420px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.bad h1{font-size:24px;font-weight:600}.bad p{color:var(--ink-2)}
+
+.toast{position:fixed;top:18px;left:50%;transform:translate(-50%,-140%);opacity:0;transition:transform .3s,opacity .3s;z-index:20;padding:10px 18px;border-radius:12px;
+  background:var(--surface-2);box-shadow:0 12px 30px -10px #000c;font-size:14px}
+.toast.show{transform:translate(-50%,0);opacity:1}
+
+/* ---------- phones ---------- */
+@media (max-width:860px){
+  body{overflow:auto}
+  .top{height:60px;padding:0 18px}.logo{height:24px}.clock{display:none}
+  .lobby{height:auto;grid-template-columns:1fr;gap:22px;padding:4px 16px 28px}
+  .panel h1{font-size:24px}
+  .call{--bar:84px}
+  .stage{padding:10px;gap:8px}
+  .self{width:96px;aspect-ratio:3/4;bottom:14px;inset-inline-end:14px}
+  .call-top{padding:12px 12px 0}.call-top .logo{height:20px}
+  .avatar{width:76px;height:76px;font-size:32px}
+  .round{width:48px;height:48px}
+  .bar{grid-template-columns:1fr;justify-items:center;padding:0 12px calc(env(safe-area-inset-bottom) + 4px)}
+  .bar .meta,.bar .end{display:none}
+  .cbtn{width:50px;height:50px}.cbtn.leave{width:68px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
-<header><b>TAQAT</b><span>البث المباشر · انضمام ضيف</span></header>
-<div id="bad" class="bad card" hidden><h1>رابط الدعوة غير صالح</h1><p class="sub">اطلب رابطاً جديداً من فريق البث.</p></div>
-<main id="app" hidden>
- <section class="card">
-  <h1 id="who">…</h1>
-  <p class="sub" id="whoT"></p>
-  <div class="row" style="margin:10px 0 12px"><span class="state" id="st"><i></i><span id="stTx">لم تنضم بعد</span></span></div>
-  <video id="me" autoplay playsinline muted></video>
-  <div class="row">
-   <button class="go" id="joinBtn">انضم إلى البث</button>
-   <button class="sec" id="micBtn" disabled>🎤 كتم المايك</button>
-   <button class="sec" id="camBtn" disabled>📷 إيقاف الكاميرا</button>
-   <button class="off" id="leaveBtn" hidden>خروج</button>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+ <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="M15 9.3V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 4.6 2.5M5 11a7 7 0 0 0 11.1 5.7M19 11a7 7 0 0 1-.6 2.8M12 18v3M3 3l18 18"/></symbol>
+ <symbol id="i-cam" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="m16 10.5 5-3v9l-5-3"/></symbol>
+ <symbol id="i-cam-off" viewBox="0 0 24 24"><path d="M10 6h3.5A2.5 2.5 0 0 1 16 8.5v3.5l5-3v9l-3.3-2M16 16v.5a2.5 2.5 0 0 1-2.5 1.5h-8A2.5 2.5 0 0 1 3 15.5v-7A2.5 2.5 0 0 1 5.5 6M3 3l18 18"/></symbol>
+ <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+ <symbol id="i-leave" viewBox="0 0 24 24"><path d="M3.5 14.5c4.7-4.2 12.3-4.2 17 0l-1.8 2.3a1 1 0 0 1-1.3.2l-2.2-1.4a1 1 0 0 1-.4-1v-1.5a11 11 0 0 0-5.6 0v1.5a1 1 0 0 1-.4 1L6.6 17a1 1 0 0 1-1.3-.2z"/></symbol>
+ <symbol id="i-share" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M12 13V8M9.5 10.5 12 8l2.5 2.5"/></symbol>
+ <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+ <symbol id="i-head" viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></symbol>
+</svg>
+
+<div class="bad" id="bad" hidden><div class="box"><img class="logo" src="/assets/logo-dark.svg" alt="TAQAT"><h1>رابط الدعوة غير صالح</h1><p>اطلب رابطاً جديداً من فريق البث.</p></div></div>
+
+<!-- ===== Lobby: check yourself before joining ===== -->
+<div id="lobby" hidden>
+ <header class="top"><img class="logo" src="/assets/logo-dark.svg" alt="TAQAT"><div class="clock" id="clock"></div></header>
+ <main class="lobby">
+  <div class="preview" id="pv">
+   <video id="me" autoplay playsinline muted></video>
+   <div class="off-face" id="pvOff" hidden><div class="avatar" id="pvAv"></div></div>
+   <div class="hint-perm" id="perm" hidden><div><b>اسمح بالكاميرا والمايك</b>اضغط «سماح» في نافذة المتصفح حتى يراك ويسمعك الجميع.</div></div>
+   <span class="name" id="pvName"></span>
+   <div class="ctl">
+    <button class="round" id="lMic" type="button" title="المايك"><span class="lvl"></span><svg class="ic"><use href="#i-mic"/></svg></button>
+    <button class="round" id="lCam" type="button" title="الكاميرا"><svg class="ic"><use href="#i-cam"/></svg></button>
+   </div>
   </div>
-  <div id="err"></div>
-  <label>الكاميرا</label><select id="vSel"></select>
-  <label>المايك</label><select id="aSel"></select>
-  <div class="tip">🎧 <b>استخدم سماعات أذن</b> حتى لا يرجع صوت القاعة إلى المايك. اجلس أمام ضوء، وتأكد أن الإنترنت ثابت.</div>
- </section>
- <section class="card">
-  <h1 style="font-size:18px">القاعة الآن</h1>
-  <p class="sub">هنا تسمع وترى القاعة والضيوف الآخرين مباشرة، بلا تأخير يوتيوب.</p>
-  <div class="studio" style="margin-top:10px"><video id="hall" autoplay playsinline></video><span class="lbl">القاعة</span></div>
-  <p class="sub" id="hallTx" style="margin-top:6px"></p>
-  <div id="others"></div>
- </section>
-</main>
+  <section class="panel">
+   <h1>جاهز للانضمام؟</h1>
+   <p class="lead">ستنضم إلى بث TAQAT المباشر، وتظهر للمشاهدين عندما يضعك فريق البث على الشاشة.</p>
+   <div class="guest"><span class="av" id="gAv"></span><div style="text-align:start"><b id="gName">…</b><small id="gTitle"></small></div></div>
+   <div class="hall-state"><span class="dot" id="hallDot"></span><span id="hallTx">…</span></div>
+   <button class="join" id="joinBtn" type="button">انضم الآن</button>
+   <button class="link" id="lSet" type="button"><svg class="ic" style="width:18px;height:18px"><use href="#i-gear"/></svg>اختيار الكاميرا والمايك</button>
+   <div class="tip"><svg class="ic" style="width:20px;height:20px;color:var(--gold)"><use href="#i-head"/></svg><span><b>استخدم سماعات أذن</b> حتى لا يرجع صوت القاعة إلى المايك، واجلس أمام ضوء بإنترنت ثابت.</span></div>
+   <div class="err" id="err"></div>
+  </section>
+ </main>
+</div>
+
+<!-- ===== Call ===== -->
+<div class="call" id="call" hidden>
+ <div class="call-top"><img class="logo" src="/assets/logo-dark.svg" alt="TAQAT"><span class="air" id="air"><i></i><span id="airTx">يتصل…</span></span></div>
+ <div class="stage" id="stage"><div class="share-bar" id="shareBar" hidden><span>أنت تشارك شاشتك مع البث</span><button type="button" id="stopShare">إيقاف المشاركة</button></div></div>
+ <div class="bar">
+  <div class="meta"><b id="bClock"></b><span class="sep"></span><span id="bName"></span></div>
+  <div class="btns">
+   <button class="cbtn" id="cMic" type="button" title="المايك"><span class="lvl"></span><svg class="ic"><use href="#i-mic"/></svg></button>
+   <button class="cbtn" id="cCam" type="button" title="الكاميرا"><svg class="ic"><use href="#i-cam"/></svg></button>
+   <button class="cbtn" id="cShare" type="button" title="مشاركة الشاشة" hidden><svg class="ic"><use href="#i-share"/></svg></button>
+   <button class="cbtn" id="cSet" type="button" title="الإعدادات"><svg class="ic"><use href="#i-gear"/></svg></button>
+   <button class="cbtn leave" id="cLeave" type="button" title="مغادرة"><svg class="ic" style="width:26px;height:26px"><use href="#i-leave"/></svg></button>
+  </div>
+  <div class="end"></div>
+ </div>
+</div>
+
+<dialog id="set">
+ <h2>الإعدادات <button class="x" id="setX" type="button" aria-label="إغلاق"><svg class="ic" style="width:18px;height:18px"><use href="#i-x"/></svg></button></h2>
+ <label for="vSel">الكاميرا</label><select id="vSel"></select>
+ <label for="aSel">المايك</label><select id="aSel"></select>
+</dialog>
+<div class="toast" id="toast"></div>
+
 <script>
 const $ = id => document.getElementById(id);
 const token = location.pathname.split('/').pop();
 const q = '?t=' + encodeURIComponent(token);
-let info = null, stream = null, pub = null, joined = false;
+let info = null, stream = null, pub = null, joined = false, micOn = true, camOn = true, screen = null;
+
+const toast = t => { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), 3200); };
+const initial = s => (String(s || '').trim()[0] || '؟');
+const fmtTime = () => new Date().toLocaleTimeString('ar', { hour: 'numeric', minute: '2-digit' });
+function tick() {
+  $('clock').innerHTML = `<b>${fmtTime()}</b> · ${new Date().toLocaleDateString('ar', { weekday: 'long', day: 'numeric', month: 'long' })}`;
+  $('bClock').textContent = fmtTime();
+}
+tick(); setInterval(tick, 15000);
 
 // ---- WebRTC with the server (WHIP to publish, WHEP to watch), no trickle ICE ----
 const gathered = pc => new Promise(ok => {
@@ -101,6 +257,7 @@ function watch(p, video, onState) {
   return () => { stop = true; clearTimeout(timer); try { pc && pc.close(); } catch {} };
 }
 
+// ---- camera / mic ----
 async function devices() {
   const list = await navigator.mediaDevices.enumerateDevices();
   for (const [sel, kind] of [[$('vSel'), 'videoinput'], [$('aSel'), 'audioinput']]) {
@@ -109,66 +266,185 @@ async function devices() {
     if (cur) sel.value = cur;
   }
 }
+let meter = null;
+function level() {   // a gold ring on the mic button moves with your voice, like Meet
+  if (meter) { meter.ctx.close().catch(() => {}); cancelAnimationFrame(meter.raf); }
+  const tr = stream && stream.getAudioTracks()[0]; if (!tr || !window.AudioContext) return;
+  const ctx = new AudioContext(), src = ctx.createMediaStreamSource(new MediaStream([tr])), an = ctx.createAnalyser();
+  an.fftSize = 512; src.connect(an); const buf = new Uint8Array(an.fftSize);
+  meter = { ctx };
+  const loop = () => {
+    an.getByteTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128));
+    const o = micOn ? Math.min(1, Math.max(0, (m - 6) / 40)) : 0;
+    document.querySelectorAll('.lvl').forEach(e => e.style.opacity = o.toFixed(2));
+    meter.raf = requestAnimationFrame(loop);
+  };
+  loop();
+}
 async function openMedia() {
   if (stream) stream.getTracks().forEach(t => t.stop());
-  stream = await navigator.mediaDevices.getUserMedia({
-    video: { deviceId: $('vSel').value ? { exact: $('vSel').value } : undefined, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
-    audio: { deviceId: $('aSel').value ? { exact: $('aSel').value } : undefined, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-  });
+  $('perm').hidden = false;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { deviceId: $('vSel').value ? { exact: $('vSel').value } : undefined, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+      audio: { deviceId: $('aSel').value ? { exact: $('aSel').value } : undefined, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    });
+  } finally { $('perm').hidden = true; }
+  stream.getAudioTracks().forEach(t => t.enabled = micOn);
+  stream.getVideoTracks().forEach(t => t.enabled = camOn);
   $('me').srcObject = stream;
-  await devices();
+  const sv = document.querySelector('#selfTile video'); if (sv && !screen) sv.srcObject = stream;
+  await devices(); level();
 }
+function paintToggles() {
+  for (const id of ['lMic', 'cMic']) { const b = $(id); b.classList.toggle('off', !micOn); b.querySelector('use').setAttribute('href', micOn ? '#i-mic' : '#i-mic-off'); b.title = micOn ? 'كتم المايك' : 'تشغيل المايك'; }
+  for (const id of ['lCam', 'cCam']) { const b = $(id); b.classList.toggle('off', !camOn); b.querySelector('use').setAttribute('href', camOn ? '#i-cam' : '#i-cam-off'); b.title = camOn ? 'إيقاف الكاميرا' : 'تشغيل الكاميرا'; }
+  $('pvOff').hidden = camOn;
+  const so = document.querySelector('#selfTile .off-face'); if (so) so.hidden = camOn || !!screen;
+}
+function toggleMic() { micOn = !micOn; stream && stream.getAudioTracks().forEach(t => t.enabled = micOn); paintToggles(); if (joined) toast(micOn ? 'المايك يعمل' : 'المايك مكتوم'); }
+function toggleCam() { camOn = !camOn; stream && stream.getVideoTracks().forEach(t => t.enabled = camOn); paintToggles(); }
+
+// what we send: the mic, and the camera or (while sharing) the screen
+const outTracks = () => [...stream.getAudioTracks(), ...(screen ? [screen] : stream.getVideoTracks())];
 async function publish() {
   if (pub) try { pub.close(); } catch {}
   pub = new RTCPeerConnection();
-  for (const t of stream.getTracks()) pub.addTransceiver(t, { direction: 'sendonly', streams: [stream] });
+  for (const t of outTracks()) pub.addTransceiver(t, { direction: 'sendonly', streams: [stream] });
   const v = pub.getTransceivers().find(t => t.sender.track && t.sender.track.kind === 'video');
   if (v) { const p = v.sender.getParameters(); p.encodings = [{ maxBitrate: 2500000, maxFramerate: 30 }]; v.sender.setParameters(p).catch(() => {}); }
   pub.onconnectionstatechange = () => {
-    if (['failed', 'disconnected'].includes(pub.connectionState) && joined) { setState('wait', 'انقطع الاتصال… يعيد المحاولة'); setTimeout(() => joined && publish().catch(showErr), 3000); }
+    if (['failed', 'disconnected'].includes(pub.connectionState) && joined) { setAir('', 'انقطع الاتصال… يعيد المحاولة'); setTimeout(() => joined && publish().catch(e => toast(e.message)), 3000); }
     if (pub.connectionState === 'connected') refresh();
   };
   await signal(pub, 'whip', info.path);
 }
-const setState = (c, t) => { $('st').className = 'state ' + c; $('stTx').textContent = t; };
-const showErr = e => { $('err').textContent = e.message || String(e); };
+const setAir = (c, t) => { $('air').className = 'air ' + c; $('airTx').textContent = t; };
 
-let stopHall = null, others = {};
-async function refresh() {
-  const r = await fetch('/api/join/' + token, { cache: 'no-store' });
-  if (!r.ok) { $('app').hidden = true; $('bad').hidden = false; return; }
-  info = await r.json();
-  $('who').textContent = info.name; $('whoT').textContent = info.title || '';
-  if (joined) setState(info.onScreen && info.connected ? 'on' : 'wait',
-    info.onScreen && info.connected ? 'أنت على الهواء الآن' : info.connected ? 'متصل · بانتظار ظهورك على الشاشة' : 'يتصل…');
-  if (info.hall && !stopHall) stopHall = watch('hall', $('hall'), s => { $('hallTx').textContent = s === 'connected' ? '' : 'يتصل بالقاعة…'; });
-  if (!info.hall) $('hallTx').textContent = 'كاميرا القاعة غير متصلة الآن.';
-  const want = new Set(info.others.map(o => o.path));
-  for (const p of Object.keys(others)) if (!want.has(p)) { others[p].stop(); others[p].box.remove(); delete others[p]; }
-  for (const o of info.others) if (!others[o.path]) {
-    const box = document.createElement('div'), v = document.createElement('video'), l = document.createElement('span');
-    box.className = 'studio'; v.autoplay = v.playsInline = true; l.className = 'lbl'; l.textContent = o.name;
-    box.append(v, l); $('others').append(box); others[o.path] = { box, stop: watch(o.path, v) };
+// ---- the stage: the hall big, other guests beside it, you floating in the corner ----
+let tiles = {};   // path -> { el, stop }
+function tile(path, name, sub, cls) {
+  const el = document.createElement('div'); el.className = 'tile ' + (cls || '');
+  const v = document.createElement('video'); v.autoplay = v.playsInline = true;
+  const w = document.createElement('div'); w.className = 'wait'; w.textContent = 'يتصل…';
+  const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = name;
+  if (sub) { const s = document.createElement('small'); s.textContent = '· ' + sub; tag.append(' ', s); }
+  el.append(v, w, tag);
+  const stop = watch(path, v, s => { w.hidden = s === 'connected'; });
+  return { el, stop };
+}
+function layout() {
+  const st = $('stage'), keys = Object.keys(tiles), n = keys.length;
+  st.querySelectorAll('.empty').forEach(e => e.remove());
+  if (!n) {
+    const e = document.createElement('div'); e.className = 'empty';
+    e.innerHTML = '<div><b>بانتظار القاعة</b>ستظهر القاعة هنا عندما تتصل الكاميرا.</div>'; st.prepend(e);
   }
+  const wide = innerWidth > 860, cols = !wide ? 1 : n <= 1 ? 1 : n <= 4 ? 2 : 3;
+  st.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`;
+}
+addEventListener('resize', layout);
+function selfTile() {
+  if ($('selfTile')) return;
+  const el = document.createElement('div'); el.className = 'tile self'; el.id = 'selfTile';
+  el.innerHTML = `<video autoplay playsinline muted></video><div class="off-face" hidden><div class="avatar">${initial(info.name).replace(/[<&]/g, '')}</div></div><span class="tag">أنت</span>`;
+  el.querySelector('video').srcObject = stream; $('stage').append(el); paintToggles(); paintShare();
 }
 
+async function refresh() {
+  const r = await fetch('/api/join/' + token, { cache: 'no-store' });
+  if (!r.ok) { ['lobby', 'call'].forEach(id => $(id).hidden = true); $('bad').hidden = false; return; }
+  info = await r.json();
+  $('gName').textContent = $('bName').textContent = info.name; $('gTitle').textContent = info.title || '';
+  $('gAv').textContent = $('pvAv').textContent = initial(info.name); $('pvName').textContent = info.name;
+  $('hallDot').className = 'dot' + (info.hall ? ' ok' : '');
+  const others = info.others.length;
+  $('hallTx').textContent = info.hall ? 'القاعة متصلة الآن' + (others ? ` · ${others} ${others === 1 ? 'ضيف' : 'ضيوف'}` : '') : 'القاعة غير متصلة الآن';
+  if (!joined) return;
+  setAir(info.onScreen && info.connected ? 'on' : '',
+    info.onScreen && info.connected ? 'أنت على الهواء' : info.connected ? 'بانتظار ظهورك على الشاشة' : 'يتصل…');
+  const want = {};
+  if (info.hall) want.hall = ['القاعة', '', 'hall cover'];
+  for (const o of info.others) want[o.path] = [o.name, '', ''];
+  for (const p of Object.keys(tiles)) if (!want[p]) { tiles[p].stop(); tiles[p].el.remove(); delete tiles[p]; }
+  for (const [p, [name, sub, cls]] of Object.entries(want)) if (!tiles[p]) {
+    tiles[p] = tile(p, name, sub, cls);
+    const self = $('selfTile'); self ? $('stage').insertBefore(tiles[p].el, self) : $('stage').append(tiles[p].el);
+  }
+  layout();
+}
+
+// ---- screen sharing: the video we send becomes the screen; the mic stays ----
+const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+const videoSender = () => pub && pub.getTransceivers().map(t => t.sender).find(x => (x.track && x.track.kind === 'video') || (!x.track && x !== audioSender()));
+const audioSender = () => pub && pub.getSenders().find(x => x.track && x.track.kind === 'audio');
+const tellShare = on => fetch('/api/join/' + token + '/share', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Taqat': '1' }, body: JSON.stringify({ on }) }).catch(() => {});
+function paintShare() {
+  $('cShare').classList.toggle('on', !!screen); $('cShare').title = screen ? 'إيقاف مشاركة الشاشة' : 'مشاركة الشاشة';
+  $('shareBar').hidden = !screen;
+  const st = $('selfTile'); if (!st) return;
+  st.classList.toggle('sharing', !!screen);
+  st.querySelector('video').srcObject = screen ? new MediaStream([screen]) : stream;
+  st.querySelector('.tag').textContent = screen ? 'شاشتك' : 'أنت';
+  st.querySelector('.off-face').hidden = !!screen || camOn;
+}
+async function startShare() {
+  let s;
+  try { s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30 }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); }
+  catch (e) { if (e.name !== 'NotAllowedError') toast('تعذّرت مشاركة الشاشة'); return; }
+  screen = s.getVideoTracks()[0];
+  screen.contentHint = 'detail';                 // keep text sharp rather than smooth motion
+  screen.onended = () => stopShare();            // the browser's own "Stop sharing" button
+  const v = videoSender();
+  if (v) {
+    await v.replaceTrack(screen);
+    const p = v.getParameters(); p.encodings = (p.encodings && p.encodings.length ? p.encodings : [{}]).map(e => ({ ...e, maxBitrate: 3000000, maxFramerate: 30 }));
+    v.setParameters(p).catch(() => {});
+  } else await publish();
+  paintShare(); tellShare(true); toast('بدأت مشاركة الشاشة');
+}
+async function stopShare() {
+  if (!screen) return;
+  const old = screen; screen = null; old.onended = null; old.stop();
+  const v = videoSender(), cam = stream && stream.getVideoTracks()[0];
+  if (v) await v.replaceTrack(cam || null).catch(() => {});
+  paintShare(); tellShare(false); if (joined) toast('توقفت مشاركة الشاشة');
+}
+$('cShare').hidden = !canShare;
+$('cShare').onclick = () => screen ? stopShare() : startShare();
+$('stopShare').onclick = stopShare;
+
+// ---- actions ----
 $('joinBtn').onclick = async () => {
-  $('err').textContent = ''; $('joinBtn').disabled = true;
+  $('err').textContent = ''; $('joinBtn').disabled = true; $('joinBtn').textContent = 'يتصل…';
   try {
     if (!stream) await openMedia();
-    joined = true; setState('wait', 'يتصل…');
+    joined = true;
     await publish();
-    $('joinBtn').hidden = true; $('leaveBtn').hidden = false; $('micBtn').disabled = $('camBtn').disabled = false;
-    refresh();
-  } catch (e) { joined = false; $('joinBtn').disabled = false; setState('', 'لم تنضم بعد'); showErr(e.name === 'NotAllowedError' ? 'اسمح للمتصفح باستخدام الكاميرا والمايك ثم حاول مرة أخرى.' : e); }
+    $('lobby').hidden = true; $('call').hidden = false;
+    setAir('', 'يتصل…'); selfTile(); await refresh(); layout();
+  } catch (e) {
+    joined = false; $('joinBtn').disabled = false; $('joinBtn').textContent = 'انضم الآن';
+    $('err').textContent = e.name === 'NotAllowedError' ? 'اسمح للمتصفح باستخدام الكاميرا والمايك ثم حاول مرة أخرى.' : (e.message || String(e));
+  }
 };
-$('leaveBtn').onclick = () => { joined = false; try { pub.close(); } catch {} setState('', 'خرجت من البث'); $('leaveBtn').hidden = true; $('joinBtn').hidden = false; $('joinBtn').disabled = false; };
-$('micBtn').onclick = () => { const t = stream.getAudioTracks()[0]; t.enabled = !t.enabled; $('micBtn').textContent = t.enabled ? '🎤 كتم المايك' : '🔇 المايك مكتوم'; };
-$('camBtn').onclick = () => { const t = stream.getVideoTracks()[0]; t.enabled = !t.enabled; $('camBtn').textContent = t.enabled ? '📷 إيقاف الكاميرا' : '📷 الكاميرا متوقفة'; };
-const swap = async () => { try { await openMedia(); if (joined) await publish(); } catch (e) { showErr(e); } };
+$('cLeave').onclick = () => {
+  stopShare(); joined = false; try { pub.close(); } catch {}
+  for (const p of Object.keys(tiles)) { tiles[p].stop(); tiles[p].el.remove(); delete tiles[p]; }
+  const s = $('selfTile'); s && s.remove();
+  $('call').hidden = true; $('lobby').hidden = false;
+  $('joinBtn').disabled = false; $('joinBtn').textContent = 'انضم مرة أخرى';
+  toast('غادرت البث');
+};
+$('lMic').onclick = $('cMic').onclick = toggleMic;
+$('lCam').onclick = $('cCam').onclick = toggleCam;
+$('lSet').onclick = $('cSet').onclick = () => { devices().catch(() => {}); $('set').showModal(); };
+$('setX').onclick = () => $('set').close();
+$('set').addEventListener('click', e => { if (e.target === $('set')) $('set').close(); });
+const swap = async () => { try { await openMedia(); if (joined) await publish(); } catch (e) { toast(e.message || String(e)); } };
 $('vSel').onchange = swap; $('aSel').onchange = swap;
 
-refresh().then(() => { if (info) { $('app').hidden = false; openMedia().catch(() => {}); } });
+refresh().then(() => { if (info) { $('lobby').hidden = false; openMedia().catch(() => { $('pvOff').hidden = false; }); } });
 setInterval(() => info && refresh().catch(() => {}), 4000);
 </script>
 </body>

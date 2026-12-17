@@ -100,7 +100,7 @@
    <div class="title"><h1 id="pgTitle">نظرة عامة</h1><p id="pgSub"></p></div>
    <div class="sp"></div>
    <div class="live-pill" id="livePill"><i class="dot" id="pillDot"></i><span class="lbl" id="pillTx">…</span><span class="clock" id="pillClock"></span></div>
-   <a class="icon-btn" href="/viewer" target="_blank" rel="noopener" title="فتح شاشة المشاهد"><svg class="ic"><use href="#i-ext"/></svg></a>
+   <a class="btn sm gold screen-btn" href="/viewer" target="_blank" rel="noopener" title="الشاشة التي تُبث على يوتيوب"><svg class="ic"><use href="#i-monitor"/></svg><span>شاشة البث</span></a>
    <button class="icon-btn" id="themeBtn" type="button" title="تبديل المظهر"><svg class="ic"><use href="#i-sun"/></svg></button>
    <div class="user">
     <button class="user-btn" id="userBtn" type="button" aria-haspopup="menu"><span class="avatar" id="avatar">A</span><span class="nm" id="userNm">admin</span><svg class="ic" style="width:16px;height:16px;color:var(--ink-3)"><use href="#i-down"/></svg></button>
@@ -330,6 +330,11 @@
     <div class="card" style="margin-bottom:20px">
      <div class="card-h"><span class="chip-ic blue"><svg class="ic"><use href="#i-plus"/></svg></span><div class="h"><h3>دعوة ضيف</h3><p>أضف الضيف وأرسل له الرابط: يفتحه من الموبايل أو الكمبيوتر بلا تطبيق. القاعة تسمعهم من <a href="/hall" target="_blank" rel="noopener">شاشة القاعة</a>.</p></div></div>
      <div class="btn-row"><input class="input" id="gName" placeholder="اسم الضيف" style="flex:1;min-width:160px"><input class="input" id="gTitle" placeholder="الصفة (اختياري)" style="flex:1;min-width:160px"><button class="btn gold" id="gAdd"><svg class="ic"><use href="#i-plus"/></svg>إضافة ضيف</button></div>
+    </div>
+    <div class="card" style="margin-bottom:20px">
+     <div class="card-h"><span class="chip-ic"><svg class="ic"><use href="#i-clock"/></svg></span><div class="h"><h3>مزامنة الضيوف مع القاعة</h3><p>كاميرا القاعة تصل متأخرة قليلاً عن الضيوف. أخّر الضيوف على شاشة البث بنفس المقدار حتى يظهر الحوار متزامناً. لا يؤثر على الحديث بين الضيف والقاعة.</p></div></div>
+     <div class="delay-row"><input type="range" id="gDelay" min="0" max="3000" step="100" aria-label="تأخير الضيوف"><b id="gDelayTx" class="ltr">—</b></div>
+     <p class="hint">طريقة الضبط: افتح «شاشة البث»، واطلب من أحد في القاعة أن يصفّق والضيف يصفّق معه. حرّك المؤشر حتى تظهر التصفيقتان معاً.</p>
     </div>
     <div class="guests" id="guests"></div>
    </section>

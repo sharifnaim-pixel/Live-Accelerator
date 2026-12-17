@@ -7,7 +7,8 @@ live.example.com {
 	encode gzip
 	header {
 		Strict-Transport-Security "max-age=31536000"
-		X-Frame-Options DENY
+		# SAMEORIGIN, not DENY: the screen at /viewer embeds the /rtc/ players
+		X-Frame-Options SAMEORIGIN
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
 		-Server
@@ -26,7 +27,10 @@ live.example.com {
 	}
 	# Guests' WebRTC signalling (WHIP/WHEP) to mediamtx; mediamtx asks the controller for every token
 	handle_path /rtc/* {
-		reverse_proxy 127.0.0.1:18889
+		reverse_proxy 127.0.0.1:18889 {
+			# mediamtx answers WHEP/WHIP with Location: /<path>/whep/<id>; keep it under /rtc/
+			header_down Location ^/ /rtc/
+		}
 	}
 	# Everything else: the controller asks for the dashboard login itself (/login)
 	handle {

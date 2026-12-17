@@ -350,7 +350,13 @@ drop.addEventListener('drop', e => upload([...e.dataTransfer.files]));
 
 // ---------------- guests ----------------
 let G = [];
+// guests on the screen are held back to match the hall camera
+const dTx = ms => (ms / 1000).toFixed(1) + ' ث';
+$('gDelay').oninput = () => { $('gDelayTx').textContent = dTx(+$('gDelay').value); };
+$('gDelay').onchange = () => post('/api/guests/delay', { ms: +$('gDelay').value }).then(r => toast('تأخير الضيوف على الشاشة: ' + dTx(r.ms))).catch(fail);
+async function loadDelay() { if (document.activeElement === $('gDelay')) return; try { const r = await api('/api/guests/delay'); $('gDelay').value = r.ms; $('gDelayTx').textContent = dTx(r.ms); } catch {} }
 async function loadGuests() {
+  loadDelay();
   try { G = await api('/api/guests'); } catch { return; }
   const conn = G.filter(g => g.connected).length;
   $('mGuests').textContent = n(conn); $('nb-guests').textContent = G.length ? n(G.length) : '';
@@ -361,7 +367,7 @@ async function loadGuests() {
     const c = mk('div', 'card guest' + (g.connected ? ' conn' : '') + (g.onScreen ? ' onscreen' : ''));
     const top = mk('div', 'g-top'), av = mk('span', 'g-av', (g.name || '?').trim().charAt(0)), nm = mk('div', 'g-n');
     nm.append(mk('b', null, g.name), mk('small', null, g.title || 'ضيف'));
-    top.append(av, nm, mk('span', 'pill ' + (g.connected ? 'ok' : ''), g.connected ? '● متصل' : 'غير متصل'));
+    top.append(av, nm, mk('span', 'pill ' + (g.connected ? 'ok' : ''), g.sharing ? '● يشارك شاشته' : g.connected ? '● متصل' : 'غير متصل'));
     const row = mk('div', 'g-row'); row.append(mk('span', null, 'على الشاشة'));
     const sw = mk('label', 'switch'), x = mk('input'); x.type = 'checkbox'; x.checked = g.onScreen; sw.append(x);
     x.onchange = () => post('/api/guests/update', { id: g.id, onScreen: x.checked }).then(() => { toast(x.checked ? 'سيظهر ' + g.name + ' على الشاشة' : 'أُخفي ' + g.name); loadGuests(); }).catch(fail);

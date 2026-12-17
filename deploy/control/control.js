@@ -124,6 +124,15 @@ const newToken = n => crypto.randomBytes(n).toString('base64url');
 if (!cfg.hallToken) { cfg.hallToken = newToken(24); saveCfg(); }
 const guestPath = g => 'g_' + g.id;
 const RTC_PAGE = p => `http://mediamtx:8889/${p}/?controls=false&muted=false&autoplay=true&playsinline=true`;
+// The same players for a signed-in browser outside the server (dashboard → "شاشة البث"): through Caddy /rtc/ with the read token.
+// Muted, because a browser only autoplays muted video.
+// WHEP addresses for the screen's own players (viewer.js), which can hold guests back to match the hall
+const WHEP_INSIDE = p => `http://mediamtx:8889/${p}/whep`;
+const WHEP_PUBLIC = p => `/rtc/${p}/whep?t=${encodeURIComponent(cfg.hallToken)}`;
+// The hall camera reaches the screen later than a guest (OBS → tunnel → relay), so guests are held back
+// by this much on the screen to stay in step with the hall. Set from the dashboard (guests page).
+const guestDelay = () => Math.max(0, Math.min(4000, cfg.guestDelay == null ? 1000 : +cfg.guestDelay || 0));
+const RTC_PUBLIC = p => `/rtc/${p}/?t=${encodeURIComponent(cfg.hallToken)}&controls=false&muted=true&autoplay=true&playsinline=true`;
 let readyPaths = new Set();
 async function pollPaths() {
   try {
@@ -133,7 +142,9 @@ async function pollPaths() {
   } catch { readyPaths = new Set(); }
 }
 setInterval(pollPaths, 2000); pollPaths();
-const guestView = g => ({ id: g.id, name: g.name, title: g.title, onScreen: !!g.onScreen, connected: readyPaths.has(guestPath(g)) });
+// sharing: the guest sends their screen instead of their camera (join page → 'مشاركة الشاشة'); only while connected
+const sharing = g => !!g.sharing && readyPaths.has(guestPath(g));
+const guestView = g => ({ id: g.id, name: g.name, title: g.title, onScreen: !!g.onScreen, connected: readyPaths.has(guestPath(g)), sharing: sharing(g) });
 const onScreenGuests = () => guests.filter(g => g.onScreen && readyPaths.has(guestPath(g)));
 
 // "hall" relay: copy the hall camera's video, turn its AAC audio into Opus (WebRTC needs Opus). Light on CPU.
@@ -430,13 +441,28 @@ http.createServer(async (req, res) => {
     }
     if (p === '/api/preview') return preview(res);
     if (p === '/api/chat') return send(res, 200, { msgs: yt.msgs.slice(-10), alerts: yt.alerts, viewers: yt.viewers, likes: yt.likes });
-    if (p === '/api/camera') return send(res, 200, { ready: camera.ready, url: camera.ready ? CAM_URL : null });
+    if (p === '/api/camera') {
+      // outside the server the HLS address is unreachable: give the WebRTC hall player instead
+      const inside = auth.isInternal(req);
+      return send(res, 200, { ready: camera.ready, url: !camera.ready ? null : inside ? CAM_URL : readyPaths.has('hall') ? RTC_PUBLIC('hall') : null });
+    }
     // ----- remote guests -----
     // what the screen shows: on-screen guests that are connected, and the low-delay hall camera
-    if (p === '/api/stage') return send(res, 200, {
-      hall: readyPaths.has('hall') ? RTC_PAGE('hall') : null,
-      guests: onScreenGuests().map(g => ({ id: g.id, name: g.name, title: g.title, url: RTC_PAGE(guestPath(g)) }))
-    });
+    if (p === '/api/stage') {
+      const inside = auth.isInternal(req), page = inside ? RTC_PAGE : RTC_PUBLIC, whep = inside ? WHEP_INSIDE : WHEP_PUBLIC;
+      return send(res, 200, {
+        hall: readyPaths.has('hall') ? page('hall') : null, hallWhep: readyPaths.has('hall') ? whep('hall') : null, delay: guestDelay(),
+        guests: onScreenGuests().map(g => ({ id: g.id, name: g.name, title: g.title, sharing: sharing(g), url: page(guestPath(g)), whep: whep(guestPath(g)) }))
+      });
+    }
+    if (p === '/api/guests/delay') {
+      if (req.method === 'POST') {
+        const ms = Math.round(+(await readJson(req)).ms);
+        if (!(ms >= 0 && ms <= 4000)) return send(res, 400, { error: 'التأخير بين 0 و4 ثوانٍ' });
+        cfg.guestDelay = ms; saveCfg(); event('config', 'تأخير الضيوف على الشاشة: ' + (ms / 1000) + ' ث');
+      }
+      return send(res, 200, { ms: guestDelay() });
+    }
     if (p === '/api/guests' && req.method === 'GET') {
       const origin = 'https://' + (req.headers['x-forwarded-host'] || req.headers.host || 'localhost');
       return send(res, 200, guests.map(g => ({ ...guestView(g), link: origin + '/join/' + g.token })));
@@ -477,7 +503,16 @@ http.createServer(async (req, res) => {
       if (!g) return send(res, 404, { error: 'رابط الدعوة غير صالح أو انتهى' });
       return send(res, 200, { name: g.name, title: g.title, path: guestPath(g), onScreen: !!g.onScreen,
         connected: readyPaths.has(guestPath(g)), hall: readyPaths.has('hall'),
-        others: onScreenGuests().filter(x => x !== g).map(x => ({ name: x.name, path: guestPath(x) })) });
+        others: onScreenGuests().filter(x => x !== g).map(x => ({ name: x.name, path: guestPath(x), sharing: sharing(x) })) });
+    }
+    // the guest's page says when it starts or stops sending its screen
+    const sm = p.match(/^\/api\/join\/([\w-]{20,64})\/share$/);
+    if (sm && req.method === 'POST') {
+      const g = guests.find(x => x.token === sm[1]);
+      if (!g) return send(res, 404, { error: 'رابط الدعوة غير صالح أو انتهى' });
+      const on = !!(await readJson(req).catch(() => ({}))).on;
+      if (on !== !!g.sharing) { g.sharing = on; event('guest', (on ? 'بدأ مشاركة الشاشة: ' : 'أوقف مشاركة الشاشة: ') + g.name); }
+      return send(res, 200, { ok: true });
     }
     if (p === '/api/start' && req.method === 'POST') {
       if (!cfg.key) return send(res, 400, { error: 'ضع مفتاح البث أولاً' });

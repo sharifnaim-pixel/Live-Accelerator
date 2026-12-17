@@ -122,7 +122,7 @@ function logoutOthers(req) {
 }
 
 // Routes reachable without a login. Everything else needs a session (or comes from inside the container).
-const PUBLIC = [/^\/healthz$/, /^\/login$/, /^\/api\/login$/, /^\/(api\/)?join\/[\w-]{20,64}$/, /^\/assets\/[\w.-]+$/, /^\/ui\/login\.[a-z]+$/, /^\/ui\/fonts\//, /^\/favicon\.(ico|svg)$/];
+const PUBLIC = [/^\/healthz$/, /^\/login$/, /^\/api\/login$/, /^\/(api\/)?join\/[\w-]{20,64}$/, /^\/api\/join\/[\w-]{20,64}\/share$/, /^\/assets\/[\w.-]+$/, /^\/ui\/login\.[a-z]+$/, /^\/ui\/fonts\//, /^\/favicon\.(ico|svg)$/];
 function gate(req, res, p) {
   if (isInternal(req) || PUBLIC.some(r => r.test(p))) return true;
   if (session(req)) return true;
@@ -136,7 +136,7 @@ function gate(req, res, p) {
   return false;
 }
 
-module.exports = { gate, login, logout, changePassword, info, logoutOthers, session, hasAccount: () => !!account, COOKIE };
+module.exports = { isInternal, gate, login, logout, changePassword, info, logoutOthers, session, hasAccount: () => !!account, COOKIE };
 
 // CLI: node auth.js set   (stdin: first line user, second line password)
 if (require.main === module && process.argv[2] === 'set') {
