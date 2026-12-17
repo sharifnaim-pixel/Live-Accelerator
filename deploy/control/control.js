@@ -2,7 +2,7 @@
 // streams it with ffmpeg, and serves the control dashboard on :8080.
 // It only listens inside the container; Caddy in front adds HTTPS. The login is our own (auth.js).
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
-const auth = require('./auth'), devices = require('./devices'), talent = require('./talent');
+const auth = require('./auth'), devices = require('./devices'), talent = require('./talent'), talentSync = require('./talent-sync');
 
 const UI = path.join(__dirname, 'ui');
 const DATA = '/app/data', MEDIA = '/app/taqat/media', CFG = path.join(DATA, 'stream.json');
@@ -16,7 +16,7 @@ const M = { minutes: [], events: [] };   // minutes: [t, live%, camera%, fps, kb
 try { Object.assign(M, JSON.parse(fs.readFileSync(METRICS, 'utf8'))); } catch {}
 const saveMetrics = () => { try { fs.writeFileSync(METRICS + '.tmp', JSON.stringify(M)); fs.renameSync(METRICS + '.tmp', METRICS); } catch {} };
 setInterval(saveMetrics, 5 * 60000).unref();
-// kinds: live, stop, warn, camera, guest, media, config, login, chat, device
+// kinds: live, stop, warn, camera, guest, media, config, login, chat, device, members
 function event(kind, text) {
   M.events.push({ t: Date.now(), kind, text: String(text).slice(0, 160) });
   if (M.events.length > 300) M.events.splice(0, M.events.length - 300);
@@ -31,6 +31,7 @@ let cfg = { server: 'rtmps://a.rtmps.youtube.com:443/live2', key: '', want: fals
   ytKey: '', ytChannel: process.env.YT_CHANNEL || '', ytVideo: '' };
 try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG, 'utf8')) }; } catch {}
 if (!cfg.ytChannel && process.env.YT_CHANNEL) cfg.ytChannel = process.env.YT_CHANNEL;
+talentSync.init(path.join(DATA, 'data.json'), path.join(DATA, 'talent_sync.json'), t => event('members', t));   // every morning: photos from Bright Gaza
 devices.init(DATA);   // (re)writes data/stream_authorized_keys for the camera tunnel's sshd
 const saveCfg = () => fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2), { mode: 0o600 });
 
@@ -429,6 +430,8 @@ http.createServer(async (req, res) => {
     // ----- streaming devices: SSH public keys allowed to open the camera tunnel (dashboard → الإعدادات والأمان) -----
     // a member's photo from their Bright Gaza talent page (the dashboard fills it in when the link changes)
     if (p === '/api/talent' && req.method === 'GET') { const r = await talent.lookup(url.searchParams.get('url')); return send(res, r.status, r.body); }
+    if (p === '/api/talent-sync' && req.method === 'GET') return send(res, 200, talentSync.status());
+    if (p === '/api/talent-sync' && req.method === 'POST') { const ok = !talentSync.status().running; if (ok) talentSync.run('dashboard').catch(() => {}); return send(res, ok ? 202 : 409, ok ? { ok: true } : { error: 'التحديث يعمل الآن' }); }
     if (p === '/api/devices' && req.method === 'GET') return send(res, 200, { devices: devices.list(), max: devices.MAX });
     if (p === '/api/devices' && req.method === 'POST') {
       // the body is never logged: if someone pastes a private key it is refused and dropped here

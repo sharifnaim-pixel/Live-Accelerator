@@ -87,6 +87,7 @@ function route() {
   if (page === 'media') loadFiles();
   if (page === 'guests') loadGuests();
   if (page === 'settings') { loadAccount(); loadDevices(); }
+  if (page === 'members') loadBgSync();
   if (page === 'overview' || page === 'stream') startPreview();
 }
 addEventListener('hashchange', route);
@@ -350,7 +351,11 @@ async function talentPhoto() {
   let r, j;
   try { r = await fetch('/api/talent?url=' + encodeURIComponent(u)); j = await r.json(); } catch { j = { error: 'تعذّر الوصول إلى السيرفر' }; }
   if (seq !== talentSeq || u !== $('meUrl').value.trim()) return;   // the link changed again meanwhile
-  if (!r || !r.ok || !j.img) { hint.textContent = (j && j.error) || 'لم تُجلب الصورة'; hint.style.color = 'var(--red)'; return; }
+  if (!r || !r.ok) { hint.textContent = (j && j.error) || 'لم تُجلب الصورة'; hint.style.color = 'var(--red)'; return; }
+  if (!j.img) {   // the talent has no photo on Bright Gaza
+    if (!$('meEn').value.trim() && j.en) $('meEn').value = j.en;
+    hint.textContent = 'لا توجد صورة لهذه الموهبة على Bright Gaza. ارفع صورة من جهازك'; hint.style.color = ''; return;
+  }
   meBlob = null; $('meFile').value = ''; $('meImg').value = j.img;
   if (!$('meEn').value.trim() && j.en) $('meEn').value = j.en;
   meShowImg(); hint.textContent = '✓ جُلبت صورته من Bright Gaza'; hint.style.color = 'var(--green)';
@@ -535,7 +540,7 @@ async function loadMetrics() {
 }
 let mxTick = 0;
 setInterval(() => { if (page === 'overview' && !document.hidden && (range === '1h' || ++mxTick % 3 === 0)) loadMetrics(); }, 10000);
-const KIND_IC = { live: 'radio', stop: 'stop', warn: 'alert', camera: 'cam', guest: 'users', media: 'film', config: 'gear', login: 'shield', chat: 'chat', device: 'key' };
+const KIND_IC = { live: 'radio', stop: 'stop', warn: 'alert', camera: 'cam', guest: 'users', media: 'film', config: 'gear', login: 'shield', chat: 'chat', device: 'key', members: 'sync' };
 function renderFeed() {
   const ul = $('feed'); ul.replaceChildren();
   if (!MX.events.length) { ul.innerHTML = `<li class="empty">${icon('pulse')}لا نشاطات بعد</li>`; return; }
@@ -683,7 +688,6 @@ route();
 loadAccount();
 loadData();
 loadGuests();
-})();
 
 // ---------------- selects ----------------
 // Every <select class="select"> gets our own dropdown (the browser's list can't be styled). The native select stays
@@ -771,4 +775,34 @@ loadGuests();
   addEventListener('resize', () => close());
   document.addEventListener('scroll', e => { if (open && !open.menu.contains(e.target)) close(); }, true);
   addEventListener('hashchange', () => close());
+})();
+
+// ---------------- members: daily update from Bright Gaza ----------------
+// The server reads every member's talent page each morning and updates photo and English name (talent-sync.js).
+let bgPoll = null;
+const syncAgo = iso => { const d = new Date(iso), s = (Date.now() - d) / 1000;
+  if (s < 90) return 'قبل لحظات'; if (s < 3600) return 'قبل ' + Math.round(s / 60) + ' د';
+  const t = d.toLocaleTimeString('ar', { hour: 'numeric', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? 'اليوم ' + t : d.toLocaleDateString('ar', { weekday: 'long' }) + ' ' + t; };
+async function loadBgSync() {
+  let s; try { s = await api('/api/talent-sync'); } catch { return; }
+  const el = $('bgSync'), btn = $('bgSyncBtn');
+  btn.disabled = s.running;
+  if (s.running) {
+    el.textContent = `جارٍ التحديث من Bright Gaza… ${s.checked} من ${s.total}`;
+    clearTimeout(bgPoll); bgPoll = setTimeout(loadBgSync, 2500); return;
+  }
+  const hour = s.hour + (s.hour < 12 ? ' صباحاً' : ' مساءً');
+  if (!s.last) { el.textContent = `يُحدَّث الأعضاء من Bright Gaza كل يوم الساعة ${hour} (الصورة والاسم بالإنجليزي).`; return; }
+  const ch = s.updated || [], bad = (s.failed || []).length;
+  el.textContent = `آخر تحديث من Bright Gaza: ${syncAgo(s.last)}، ` + (ch.length ? `تغيّر ${ch.length}: ${ch.slice(0, 4).map(u => u.n).join('، ')}${ch.length > 4 ? '…' : ''}` : 'لا جديد')
+    + (bad ? `. تعذّر ${bad}` : '') + `. التالي غداً الساعة ${hour}.`;
+  el.title = (s.failed || []).map(f => f.url + ' : ' + f.error).join('\n');
+  if (bgPoll && ch.length && !dirty && !meDirty()) loadData();   // a run from here just finished: show its changes
+  bgPoll = null;
+}
+$('bgSyncBtn').onclick = async () => {
+  try { await api('/api/talent-sync', { method: 'POST' }); } catch (e) { return toast(e.message, true); }
+  bgPoll = 1; loadBgSync();
+};
 })();

@@ -236,6 +236,7 @@ cd taqat-live-stream && git pull && bash deploy/remote-deploy.sh
 | `deploy/data/data.json` | بيانات الشاشة من لوحة الإدارة | لا (أول مرة يُنسخ من `data.json` في الريبو) |
 | `deploy/data/stream_authorized_keys` | مفاتيح أجهزة البث كما يقرؤها sshd لمستخدم `stream` (صلاحية 644) | لا |
 | `deploy/data/stream_devices.json` | أسماء أجهزة البث وتواريخ إضافتها (صلاحية 600) | لا |
+| `deploy/data/talent_sync.json` | آخر تحديث يومي للأعضاء من Bright Gaza (الساعة 7 صباحاً بتوقيت الحاوية): ما تغيّر وما تعذّر | لا |
 | `deploy/media/` | صور وفيديوهات الاستراحة | لا |
 
 ## حل المشاكل

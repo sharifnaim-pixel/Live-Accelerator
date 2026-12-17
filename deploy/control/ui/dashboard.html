@@ -57,6 +57,7 @@
  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/></symbol>
  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
  <symbol id="i-tick" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+ <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></symbol>
  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></symbol>
  <symbol id="i-hall" viewBox="0 0 24 24"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6"/></symbol>
@@ -300,8 +301,10 @@
       <div class="search"><svg class="ic"><use href="#i-search"/></svg><input class="input" id="q" placeholder="ابحث بالاسم أو التخصص"></div>
       <div class="seg" id="mFilter"><button data-f="all" class="on">الكل</button><button data-f="hired">تم توظيفهم</button><button data-f="left">باقون</button><button data-f="off">مخفيون</button></div>
       <select class="select" id="mCat" style="width:auto;min-width:160px"></select>
-      <button class="btn gold" id="mAdd" style="margin-inline-start:auto"><svg class="ic"><use href="#i-plus"/></svg>عضو جديد</button>
+      <button class="btn" id="bgSyncBtn" style="margin-inline-start:auto" title="يقرأ صفحة كل عضو على Bright Gaza ويحدّث صورته واسمه بالإنجليزي"><svg class="ic"><use href="#i-sync"/></svg>تحديث من Bright Gaza</button>
+      <button class="btn gold" id="mAdd"><svg class="ic"><use href="#i-plus"/></svg>عضو جديد</button>
      </div>
+     <p class="hint bg-sync" id="bgSync"></p>
      <div class="table-wrap"><table class="table"><thead><tr><th>#</th><th>العضو</th><th>التخصص</th><th>القسم</th><th>الحالة</th><th></th></tr></thead><tbody id="members"></tbody></table></div>
     </div>
    </section>

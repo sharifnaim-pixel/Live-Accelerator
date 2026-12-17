@@ -613,3 +613,5 @@ html.mini .side-head:hover .collapse,html.mini .side-head .collapse:focus-visibl
   .table-wrap{max-height:calc(100vh - 300px)}
   .person .av{width:30px;height:30px}
 }
+
+.bg-sync{margin:-4px 0 12px;min-height:1.2em}
