@@ -1,5 +1,6 @@
 # Add this block to /etc/caddy/Caddyfile (replace the domain), then run:
-#   bash deploy/caddy/set-password.sh     # creates /etc/caddy/taqat-auth.caddy and reloads Caddy
+#   sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+# then set the dashboard password (its own login page, /login):  bash deploy/caddy/set-password.sh
 # Caddy gets the HTTPS certificate by itself once the domain's DNS A record points at this server.
 
 live.example.com {
@@ -27,9 +28,8 @@ live.example.com {
 	handle_path /rtc/* {
 		reverse_proxy 127.0.0.1:18889
 	}
-	# Everything else needs the dashboard login
+	# Everything else: the controller asks for the dashboard login itself (/login)
 	handle {
-		import /etc/caddy/taqat-auth.caddy
 		reverse_proxy 127.0.0.1:15177 {
 			flush_interval -1
 		}

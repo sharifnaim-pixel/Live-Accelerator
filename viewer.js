@@ -1,11 +1,11 @@
 /* ====== عدّل هنا البيانات الحقيقية ====== */
 const DATA={
-  demo:true,                 // false قبل البث الحقيقي: يوقف الدردشة والتبرعات الوهمية
+  demo:true,                 // false قبل البث الحقيقي: يُخفي شارة «بيانات تجريبية»
   youtubeId:'',              // معرّف فيديو البث المباشر على يوتيوب
   startDate:'2026-12-16',    // تاريخ بدء البث (للعدّاد)
   programDays:90,
-  earned:767, contracts:4, raised:1250, goal:5000,
-  donateLink:'[رابط التبرع]', hireLink:'[واتساب / إيميل التوظيف]',
+  earned:767, contracts:4,   // الفريلانس: قيمة المشاريع ($) وعددها
+  hireLink:'[واتساب / إيميل التوظيف]',
 };
 const CATS=['تقنية وتطوير','تصميم','تسويق ومحتوى'];
 // [الاسم، المجال، الفئة، موظَّف؟]
@@ -28,8 +28,10 @@ function numbers(){
   const total=MEMBERS.length,hired=MEMBERS.filter(m=>m.h).length,rate=total?hired/total:0;
   $('total1').textContent=$('total2').textContent=total;
   $('left').textContent=total-hired;$('hired').textContent=hired;$('rate').textContent=Math.round(rate*100)+'%';
+  $('flProjects').textContent=(+DATA.contracts||0).toLocaleString('en-US');
+  $('flAmount').textContent='$'+Math.round(+DATA.earned||0).toLocaleString('en-US');
   // حلقة التوظيف: طول القوس = النسبة (محيط الدائرة 2πr)
-  const C=2*Math.PI*50.4;$('ringArc').setAttribute('stroke-dasharray',rate?`${rate*C} ${C}`:`0 ${C}`);
+  const C=2*Math.PI*55;$('ringArc').setAttribute('stroke-dasharray',rate?`${rate*C} ${C}`:`0 ${C}`);
   $('hireLink').textContent=isUrl(DATA.hireLink)?DATA.hireLink.replace(/^https?:\/\//,'').split('/')[0]:(DATA.hireLink||'[واتساب / إيميل التوظيف]');
   qr($('hireQr'),DATA.hireLink);
   logos();
@@ -56,7 +58,10 @@ function clock(){
   // في التجربة يبدأ العدّاد من فتح الصفحة، وفي البث الحقيقي من تاريخ البدء
   const s=Math.max(0,Math.floor((Date.now()-(served?DATA.liveSince:opened))/1000));
   $('timer').textContent=`${pad(Math.floor(s/3600))}:${pad(Math.floor(s/60)%60)}:${pad(s%60)}`;
-  $('days').textContent=Math.max(0,DATA.programDays-Math.max(0,Math.floor((Date.now()-startAt)/864e5)));
+  // العدّ التنازلي لنهاية البرنامج: تاريخ البدء + مدة البرنامج بالأيام
+  const left=Math.max(0,Math.floor((startAt+(+DATA.programDays||0)*864e5-Date.now())/1000));
+  $('cdD').textContent=Math.floor(left/86400);$('cdH').textContent=pad(Math.floor(left/3600)%24);
+  $('cdM').textContent=pad(Math.floor(left/60)%60);$('cdS').textContent=pad(left%60);
 }
 
 // الاسم حسب لغة الشاشة (يعود للعربي إن لم يُكتب الإنجليزي)
@@ -81,12 +86,18 @@ function talent(){
     <div class="member">${pic(m,'photo')}<div class="nameb"><b>${esc(nm(m))}</b>
       <div class="fieldrow"><span class="t-label acc">${esc(m.r)}</span><span class="avail t-caption acc"><img class="dot" src="assets/dot-accent.svg" alt="">متاح للعمل الآن</span></div></div></div>
     <p class="bio">${m.bio?esc(m.bio):`${esc(m.r)} <span>من غزة</span>`}</p>
-    <div class="port"><div class="qr" style="width:88px;height:88px" id="tqr"><img class="ph" src="assets/qr-placeholder.svg" alt=""></div>
+    <div class="port"><div class="qr" style="width:104px;height:104px" id="tqr"><img class="ph" src="assets/qr-placeholder.svg" alt=""></div>
       <div class="scan"><div class="lbl"><div class="tile" style="width:18px;height:18px"><img src="assets/link.svg" alt=""></div><span class="t-strong">امسح للملف والتوظيف</span></div>
-      <span class="t-caption mut">التالي خلال 10 ث</span><div class="tbar"><i id="tbar"></i></div></div></div>`;
-    qr($('tqr'),m.url);
+      <div class="tbar"><i id="tbar"></i></div></div></div>`;
+    qr($('tqr'),m.url);fitName(box.querySelector('.nameb b'));
     requestAnimationFrame(()=>{box.classList.remove('swap');$('tbar').classList.add('run')});
   },box.children.length?400:0);
+}
+
+// الاسم الطويل يظهر كاملاً: يصغر الخط حتى يدخل في سطرين على الأكثر
+function fitName(b){
+  if(!b)return;let f=24;b.style.fontSize=f+'px';
+  while(f>16&&b.scrollHeight>b.clientHeight+1){f-=1;b.style.fontSize=f+'px'}
 }
 
 /* جدار الأعضاء: 10 بطاقات، تتبدّل الصفحات ثم الأقسام */
@@ -150,59 +161,14 @@ function stage(){
   else $('media').innerHTML=DATA.youtubeId?`<iframe src="https://www.youtube.com/embed/${encodeURIComponent(DATA.youtubeId)}?autoplay=1&mute=1" allow="autoplay"></iframe>`:PH('مساحة البث الحي');
 }
 
-/* دردشة وتفاعلات وتنبيه تبرع */
-const BADGE={yt:'<img src="assets/youtube.svg" alt="">',fb:'f',in:'in'};
-// دردشة يوتيوب الحقيقية: على سيرفر البث يقرأها /api/chat من YouTube API، وتُدمج مع تعليقات لوحة الإدارة.
-let ytMsgs=[],ytSeen=null,ytAlert=null;
-function renderMsgs(){
-  const all=[...(served?DATA.msgs||[]:[]),...ytMsgs].sort((a,b)=>(a.at||0)-(b.at||0)).slice(-5);
-  $('msgs').innerHTML='';all.forEach(m=>msg(m.p,m.w,m.t,m.at));
-}
-async function chatPoll(){
-  try{
-    const r=await fetch('/api/chat',{cache:'no-store'});if(!r.ok)return;
-    const j=await r.json(),ids=(j.msgs||[]).map(m=>m.id).join();
-    if(ids!==ytSeen){ytSeen=ids;ytMsgs=(j.msgs||[]).slice(-5);renderMsgs()}
-    const a=(j.alerts||[]).slice(-1)[0],aid=a?a.id:0;
-    if(ytAlert!==null&&aid&&aid!==ytAlert)showAlert(a.name,a.amt,a.text);
-    ytAlert=aid;
-  }catch{}
-}
-function msg(p,w,t,at){
-  p=BADGE[p]?p:'yt';
-  const d=document.createElement('div');d.className='msg '+p;
-  d.innerHTML=`<span class="pf ${p}">${BADGE[p]}</span><div class="ct"><div class="meta"><span class="who t-strong">${esc(w)}</span><span class="t-caption mut">${new Date(at||Date.now()).toTimeString().slice(0,5)}</span></div><div class="tx">${esc(t)}</div></div>`;
-  $('msgs').append(d);while($('msgs').children.length>5)$('msgs').firstChild.remove();
-}
-// ترتيب الحبوب كما في التصميم (من اليمين): 🔥 💪 🎉 / ❤ 👏
-const R={'🔥':540,'💪':410,'🎉':320,'❤':1200,'👏':860};
-const EC={'🔥':'e-acc','💪':'e-brand','🎉':'e-acc','❤':'e-live','👏':'e-acc'};
-const reacts=()=>$('reacts').innerHTML=Object.entries(R).map(([e,n])=>`<span class="rp"><i class="${EC[e]}">${e}</i><span class="t-label sec">${n>=1000?(n/1000).toFixed(1)+'K':n}</span></span>`).join('');
-function bubble(e){
-  const s=document.createElement('div');s.className='bub '+EC[e];s.textContent=e;
-  s.style.insetInlineStart=(9+Math.random()*24)+'px';$('stage').append(s);setTimeout(()=>s.remove(),3000);
-}
-function demoRun(){
-  const S=[['yt','سارة محمود','متى سيتم الإعلان عن الوظائف الجديدة؟'],['fb','خالد يوسف','شركتنا تبحث عن مطوّر Flutter، كيف أتواصل؟'],['in','محمد الكيلاني','أتمنى التوفيق لكل الأعضاء، مستوى مميز حقاً']];
-  S.forEach(s=>msg(...s));let i=0;
-  setInterval(()=>msg(...S[i++%S.length]),5000);
-  setInterval(()=>{const e=Object.keys(R)[Math.random()*5|0];R[e]++;reacts();bubble(e)},1200);
-  const donate=()=>showAlert('أحمد سمير',100,'بالتوفيق لجميع الأعضاء');
-  donate();setInterval(donate,20000);
-}
-let alertT;
-function showAlert(name,amt,text){
-  $('alert').innerHTML=`<div class="tile" style="width:56px;height:56px;display:grid;place-items:center;font-size:28px">🎁</div><div><span class="t-label acc">تبرع جديد!</span><div class="t-h2">${esc(name)}</div>${text?`<span class="t-label sec">«${esc(text)}»</span>`:''}</div><div class="amt">${/^[\d.]/.test(String(amt))?'$':''}${esc(amt)}</div>`;
-  $('alert').classList.remove('hide');clearTimeout(alertT);alertT=setTimeout(()=>$('alert').classList.add('hide'),8000);
-}
 /* المظهر (فاتح/داكن) واللغة (عربي/إنجليزي) */
 const EN={
 'برنامج التوظيف عن بُعد':'Remote Hiring Program','موهبة من غزة جاهزة للعمل الآن':'Gaza talents ready to work now',
-'يومًا على نهاية البرنامج':'days left in the program','منذ بدء البث':'Live for',
+'باقي على نهاية':'Time left in','البرنامج':'the program','يوم':'days','ساعة':'hrs','دقيقة':'min','ثانية':'sec','منذ بدء البث':'Live for',
 'الأعضاء المحتاجون للتوظيف':'Members seeking jobs','من أصل':'of','عضوًا':'members','تم توظيفهم':'Hired','نسبة التوظيف':'Hiring rate',
 'تعرّف على موهبة':'Meet the talent','متاح للعمل الآن':'Available now','من غزة':'from Gaza',
-'امسح للملف والتوظيف':'Scan to view & hire','التالي خلال 10 ث':'Next in 10s','مباشر':'LIVE','نعود قريباً':'Back soon','مساحة البث الحي':'Live stream area',
-'تبرع جديد!':'New donation!','الدردشة المجمّعة':'Combined chat',
+'امسح للملف والتوظيف':'Scan to view & hire','مباشر':'LIVE','نعود قريباً':'Back soon','مساحة البث الحي':'Live stream area',
+'التوظيف والفريلانس':'Hiring & freelance','مشاريع فريلانس':'Freelance projects','قيمة المشاريع':'Projects value',
 '[شعار الشركة]':'[Company logo]','جدار الأعضاء':'Members wall','تقنية وتطوير':'Tech & Development','تصميم':'Design','تسويق ومحتوى':'Marketing & Content',
 'تطوير ويب':'Web development','تطبيقات جوال':'Mobile apps','تصميم جرافيك':'Graphic design','تصميم UI/UX':'UI/UX design','تسويق رقمي':'Digital marketing','تحسين محركات البحث':'SEO','إعلانات مدفوعة':'Paid ads','استشارات هندسية':'Engineering consulting','هندسة بيانات':'Data engineering','مونتاج فيديو':'Video editing','تصميم معماري':'Architectural design','سوشيال ميديا':'Social media',
 'تم التوظيف':'Hired','للشركات':'For companies','وظّف موهبة من غزة':'Hire a talent from Gaza','امسح لملفات الأعضاء':'Scan for member profiles','[واتساب / إيميل التوظيف]':'[WhatsApp / hiring email]','بيانات تجريبية — لا تبثّها':'Demo data — do not broadcast'};
@@ -231,7 +197,7 @@ new MutationObserver(translate).observe(document.body,{childList:true,subtree:tr
 applyLook();
 
 /* بيانات لوحة الإدارة (عند التشغيل عبر server.js) */
-let raw='',lastAlert=null;
+let raw='';
 async function sync(){
   if(!location.protocol.startsWith('http'))return;
   try{
@@ -239,20 +205,15 @@ async function sync(){
     const d=JSON.parse(t);if(!d.members)return;
     const first=!served;raw=t;served=true;Object.assign(DATA,d,{demo:false});MEMBERS.splice(0,MEMBERS.length,...d.members.filter(m=>!m.off));
     applyLook();
-    if(first)Object.keys(R).forEach(k=>R[k]=0);
-    numbers();clock();wall();stage();reacts();
+    numbers();clock();wall();stage();
     // أعد رسم بطاقة الموهبة نفسها لتأخذ اللغة والأسماء الجديدة
-    ti=first?0:Math.max(0,ti-1);talent()
-    renderMsgs();
-    const id=d.alert?d.alert.id:0;
-    if(lastAlert!==null&&id&&id!==lastAlert)showAlert(d.alert.name,d.alert.amt,d.alert.text);
-    lastAlert=id;
+    ti=first?0:Math.max(0,ti-1);talent();
   }catch(e){console.error(e)}
 }
 (async()=>{
   numbers();await sync();
-  if(!served){reacts();if(DATA.demo)demoRun();talent()}
+  if(!served)talent();
   clock();wall();stage();setInterval(sync,2000);
-  if(served){camPoll();setInterval(camPoll,3000);stagePoll();setInterval(stagePoll,2000);chatPoll();setInterval(chatPoll,3000)}
+  if(served){camPoll();setInterval(camPoll,3000);stagePoll();setInterval(stagePoll,2000)}
 })();
 setInterval(clock,1000);setInterval(talent,10000);setInterval(nextWall,12000);setInterval(stage,5000);

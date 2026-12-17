@@ -1,0 +1,476 @@
+// TAQAT control dashboard: stream control (controller API) + screen content (/data of the TAQAT app).
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const root = document.documentElement;
+const LOC = 'ar-u-nu-latn';
+const noMarks = s => String(s).replace(/[\u200e\u200f\u061c]/g, '');   // bidi marks break text inside the LTR chart SVG
+const NUM = new Intl.NumberFormat('en-US');
+const n = v => v == null || isNaN(v) ? '—' : NUM.format(v);
+const money = v => '$' + NUM.format(Math.round(v || 0));
+const dur = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return [s / 3600 | 0, (s / 60 | 0) % 60, s % 60].map(x => String(x).padStart(2, '0')).join(':'); };
+const ago = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'الآن' : s < 3600 ? `منذ ${Math.floor(s / 60)} د` : s < 86400 ? `منذ ${Math.floor(s / 3600)} س` : new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'short' }); };
+const icon = (name, cls = 'ic') => `<svg class="${cls}"><use href="#i-${name}"/></svg>`;
+const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const CATS = ['تقنية وتطوير', 'تصميم', 'تسويق ومحتوى'];
+
+// ---------------- api, toasts, confirm ----------------
+async function api(p, o = {}) {
+  const r = await fetch(p, { ...o, headers: { 'X-Taqat': '1', ...(o.body && typeof o.body === 'string' ? { 'Content-Type': 'application/json' } : {}), ...(o.headers || {}) } });
+  if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent('/admin' + location.hash); throw new Error('انتهت الجلسة'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'خطأ ' + r.status);
+  return j;
+}
+const post = (p, body) => api(p, { method: 'POST', body: JSON.stringify(body || {}) });
+function toast(text, err) {
+  const t = mk('div', 'toast' + (err ? ' err' : ''));
+  t.innerHTML = icon(err ? 'alert' : 'check'); t.append(text);
+  $('toasts').append(t);
+  setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 260); }, err ? 4500 : 2600);
+}
+const fail = e => toast(e.message || String(e), true);
+function ask(title, text, { ok = 'متابعة', danger = false } = {}) {
+  return new Promise(done => {
+    $('mTitle').textContent = title; $('mText').textContent = text; $('mYes').textContent = ok;
+    $('mYes').className = 'btn ' + (danger ? 'red' : 'gold'); $('mIc').className = 'm-ic' + (danger ? ' red' : '');
+    const m = $('modal'); m.classList.add('on'); setTimeout(() => $('mYes').focus(), 50);
+    const close = v => { m.classList.remove('on'); $('mYes').onclick = $('mNo').onclick = m.onclick = null; document.removeEventListener('keydown', key); done(v); };
+    const key = e => { if (e.key === 'Escape') close(false); };
+    $('mYes').onclick = () => close(true); $('mNo').onclick = () => close(false);
+    m.onclick = e => { if (e.target === m) close(false); };
+    document.addEventListener('keydown', key);
+  });
+}
+
+// ---------------- shell: theme, sidebar, drawer, router, user menu ----------------
+const setThemeIcon = () => { $('themeBtn').innerHTML = icon(root.dataset.theme === 'light' ? 'moon' : 'sun'); };
+setThemeIcon();
+$('themeBtn').onclick = () => {
+  root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+  try { localStorage.setItem('taqat-theme', root.dataset.theme); } catch {}
+  setThemeIcon(); drawCharts();
+};
+$('collapse').onclick = () => {
+  root.classList.toggle('mini');
+  try { localStorage.setItem('taqat-mini', root.classList.contains('mini') ? '1' : '0'); } catch {}
+  $('collapse').setAttribute('aria-label', root.classList.contains('mini') ? 'توسيع القائمة' : 'طي القائمة');
+};
+$('burger').onclick = () => root.classList.add('drawer');
+$('scrim').onclick = () => root.classList.remove('drawer');
+// labels as tooltips while the sidebar is collapsed
+const tip = $('tip');
+document.querySelectorAll('.nav a').forEach(a => {
+  a.addEventListener('mouseenter', () => {
+    if (!root.classList.contains('mini') || innerWidth <= 1024) return;
+    const r = a.getBoundingClientRect(); tip.textContent = a.querySelector('.t').textContent;
+    tip.style.top = (r.top + r.height / 2 - 16) + 'px';
+    tip.style.left = ''; tip.style.right = (innerWidth - r.left + 10) + 'px';
+    tip.classList.add('on');
+  });
+  a.addEventListener('mouseleave', () => tip.classList.remove('on'));
+});
+const PAGES = [...document.querySelectorAll('.page')].map(p => p.dataset.page);
+let page = '';
+function route() {
+  const want = location.hash.slice(1);
+  page = PAGES.includes(want) ? want : 'overview';
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.dataset.page === page));
+  document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('on', a.dataset.page === page));
+  const pg = document.querySelector(`.page[data-page="${page}"]`);
+  $('pgTitle').textContent = pg.dataset.title; $('pgSub').textContent = pg.dataset.sub || '';
+  document.title = 'TAQAT · ' + pg.dataset.title;
+  root.classList.remove('drawer'); $('userMenu').classList.remove('on'); $('content').scrollTop = 0;
+  if (page === 'overview') { loadMetrics(); requestAnimationFrame(drawCharts); }
+  if (page === 'media') loadFiles();
+  if (page === 'guests') loadGuests();
+  if (page === 'settings') loadAccount();
+  if (page === 'overview' || page === 'stream') startPreview();
+}
+addEventListener('hashchange', route);
+$('userBtn').onclick = e => { e.stopPropagation(); $('userMenu').classList.toggle('on'); };
+document.addEventListener('click', e => { if (!$('userMenu').contains(e.target)) $('userMenu').classList.remove('on'); });
+async function logout() {
+  if (!await ask('تسجيل الخروج؟', 'ستحتاج إلى كلمة السر للدخول مرة أخرى. البث لن يتأثر.', { ok: 'تسجيل الخروج' })) return;
+  await post('/api/logout').catch(() => {});
+  location.href = '/login?out=1';
+}
+$('logoutBtn').onclick = logout; $('logout2').onclick = logout;
+
+// ---------------- stream status (controller) ----------------
+let S = {}, cfgLoaded = false;
+function stateOf() { return S.live ? 'on' : S.want ? 'wait' : 'off'; }
+function renderStatus() {
+  const st = stateOf(), y = S.youtube || {}, c = S.camera || {};
+  const label = { on: 'البث مباشر الآن', wait: 'يعيد الاتصال…', off: 'البث متوقف' }[st];
+  // topbar + sidebar
+  $('livePill').className = 'live-pill' + (st === 'on' ? ' on' : st === 'wait' ? ' wait' : '');
+  $('pillDot').className = 'dot' + (st === 'on' ? ' on' : st === 'wait' ? ' wait' : '');
+  $('pillTx').textContent = st === 'on' ? 'مباشر' : st === 'wait' ? 'يعيد الاتصال' : 'متوقف';
+  $('sideDot').className = $('pillDot').className; $('sideTx').textContent = label;
+  $('nb-live').className = 'badge' + (st === 'on' ? ' live' : ''); $('nb-live').textContent = st === 'on' ? 'LIVE' : '';
+  // hero
+  $('heroDot').className = $('pillDot').className; $('heroTx').textContent = label;
+  $('heroSub').textContent = st === 'on' ? 'كل شيء يعمل. الشاشة تُرسل إلى المنصة الآن.' : st === 'wait' ? 'السيرفر يحاول إعادة الإرسال تلقائياً.' : S.hasKey ? 'المفتاح محفوظ. اضغط «ابدأ البث» للإرسال.' : 'ضع مفتاح البث من صفحة البث المباشر أولاً.';
+  $('heroCam').textContent = c.ready ? 'كاميرا القاعة متصلة' : 'الكاميرا غير متصلة';
+  $('heroQ').textContent = S.quality ? `${S.quality.height}p · ${S.quality.fps} fps · ${n(S.bitrate)} kbps` : '—';
+  $('heroYt').textContent = !y.hasKey ? 'دردشة يوتيوب غير مفعّلة' : y.connected ? 'دردشة يوتيوب متصلة' : 'تبحث عن البث…';
+  for (const id of ['heroStart', 'startBtn']) $(id).disabled = !!S.want;
+  for (const id of ['heroStop', 'stopBtn']) $(id).disabled = !S.want;
+  // KPI from youtube
+  $('kViewers').innerHTML = y.viewers != null ? `${n(y.viewers)} <small>مشاهد</small>` : '—';
+  $('kViewersF').textContent = y.connected ? 'من يوتيوب مباشرة' : y.hasKey ? (y.error || 'بانتظار اتصال الدردشة') : 'فعّل مفتاح YouTube API لترى العدد';
+  $('mLikes').textContent = n(y.likes);
+  // stream page
+  $('sFps').textContent = S.stats ? S.stats.fps : '—'; $('sBr').textContent = S.stats ? S.stats.bitrate : '—'; $('sSp').textContent = S.stats ? S.stats.speed : '—';
+  $('prevTag').className = 'tag' + (st === 'on' ? '' : ' off'); $('prevTag').textContent = st === 'on' ? '● LIVE' : st === 'wait' ? 'يعيد الاتصال' : 'متوقف';
+  $('ctlSub').textContent = S.restarts ? `أعيد الاتصال ${S.restarts} مرة منذ البدء` : label;
+  $('keyState').className = 'state ' + (S.hasKey ? 'ok' : 'no'); $('keyState').textContent = S.hasKey ? '✓ محفوظ' : 'غير محفوظ';
+  $('log').textContent = (S.log || []).join('\n') || '—';
+  const checks = [
+    ['monitor', 'شاشة المشاهد', S.viewer ? 'تعمل على السيرفر' : 'تبدأ الآن…', S.viewer],
+    ['radio', 'الإرسال إلى المنصة', S.live ? (S.stats ? `${S.stats.fps} fps · ${S.stats.bitrate}` : 'يعمل') : S.want ? 'يعيد المحاولة' : 'متوقف', S.live],
+    ['cam', 'كاميرا القاعة (OBS)', c.ready ? 'متصلة منذ ' + ago(c.since).replace('منذ ', '') : 'غير متصلة: الشاشة تعرض الاستراحة', c.ready],
+    ['yt', 'دردشة يوتيوب', !y.hasKey ? 'غير مفعّلة' : y.connected ? `متصلة · ${n(y.messages)} رسالة` : (y.error || 'تبحث عن البث'), y.connected]
+  ];
+  $('checks').replaceChildren(...checks.map(([ic, t, s, ok]) => {
+    const r = mk('div', 'check-row'); r.innerHTML = icon(ic); const d = mk('div', 't'); d.append(mk('b', null, t), mk('small', null, s));
+    r.append(d, mk('span', 'pill ' + (ok ? 'ok' : ''), ok ? 'يعمل' : '—')); return r;
+  }));
+  // chat page
+  $('ytKeyState').className = 'state ' + (y.hasKey ? 'ok' : 'no'); $('ytKeyState').textContent = y.hasKey ? '✓ محفوظ' : 'غير محفوظ';
+  $('ytState').textContent = !y.hasKey ? 'غير مفعّلة: ضع مفتاح API' : y.connected ? `✓ متصلة${y.viewers != null ? ' · ' + n(y.viewers) + ' مشاهد' : ''}${y.likes != null ? ' · ' + n(y.likes) + ' إعجاب' : ''} · ${n(y.messages)} رسالة` : (y.error || 'تبحث عن البث المباشر…');
+  $('ytState').style.color = y.connected ? 'var(--green)' : y.error ? 'var(--red)' : '';
+  if (!cfgLoaded && S.server) {
+    cfgLoaded = true;
+    $('ytVideo').value = y.video || ''; $('ytChannel').value = y.channel || '';
+    const known = [...$('svc').options].some(o => o.value === S.server);
+    $('svc').value = known ? S.server : 'custom'; $('server').value = S.server; $('customBox').hidden = known;
+    $('bitrate').value = S.bitrate;
+    if (S.quality) $('qHint').textContent = `الجودة ${S.quality.height}p بـ ${S.quality.fps} فريم (تُغيَّر من deploy/.env). المقترح ${S.quality.bitrateDefault} kbps.`;
+  }
+  tick();
+}
+function tick() {
+  const t = S.live && S.since ? dur(Date.now() - S.since) : '00:00:00';
+  $('pillClock').textContent = S.live ? t : ''; $('heroClock').textContent = t; $('sUp').textContent = S.live ? t : '—';
+  $('sideSub').textContent = S.live ? t : (S.camera && S.camera.ready ? 'الكاميرا متصلة' : '—');
+}
+let offline = false;
+const poll = () => api('/api/status').then(s => { S = s; renderStatus(); if (offline) { offline = false; toast('عاد الاتصال بالسيرفر'); } })
+  .catch(e => { if (!offline && e.message !== 'انتهت الجلسة') { offline = true; toast('لا اتصال بالسيرفر', true); } });
+setInterval(() => { if (!document.hidden) poll(); }, 2000); poll();
+setInterval(tick, 1000);
+
+async function start() { try { S = await post('/api/start'); renderStatus(); toast('جارٍ بدء البث…'); } catch (e) { fail(e); } }
+async function stop() {
+  if (!await ask('إيقاف البث المباشر؟', 'سيتوقف الإرسال إلى المنصة فوراً، وقد ينتهي البث على يوتيوب.', { ok: 'أوقف البث', danger: true })) return;
+  try { S = await post('/api/stop'); renderStatus(); toast('تم إيقاف البث'); } catch (e) { fail(e); }
+}
+$('heroStart').onclick = $('startBtn').onclick = start;
+$('heroStop').onclick = $('stopBtn').onclick = stop;
+$('reloadBtn').onclick = () => post('/api/reload-viewer').then(() => toast('يعاد تحميل الشاشة…')).catch(fail);
+$('svc').onchange = () => { $('customBox').hidden = $('svc').value !== 'custom'; };
+const saveCfg = body => post('/api/config', body).then(s => { S = s; renderStatus(); toast('تم الحفظ'); return s; });
+$('saveBtn').onclick = () => saveCfg({ server: $('svc').value === 'custom' ? $('server').value : $('svc').value, key: $('key').value, bitrate: +$('bitrate').value })
+  .then(() => { $('key').value = ''; }).catch(fail);
+$('clearKey').onclick = async () => { if (await ask('مسح مفتاح البث؟', 'سيُحذف المفتاح من السيرفر ولن يمكن البث حتى تضع مفتاحاً جديداً.', { ok: 'مسح', danger: true })) saveCfg({ clearKey: true }).catch(fail); };
+$('ytSave').onclick = () => saveCfg({ ytKey: $('ytKey').value, ytVideo: $('ytVideo').value, ytChannel: $('ytChannel').value }).then(() => { $('ytKey').value = ''; }).catch(fail);
+$('ytClear').onclick = async () => { if (await ask('مسح مفتاح YouTube API؟', 'ستتوقف الدردشة الحقيقية على الشاشة.', { ok: 'مسح', danger: true })) saveCfg({ clearYtKey: true }).catch(fail); };
+
+// live screenshot, only while a page that shows it is open (each one costs the server an ffmpeg run)
+let prevBusy = false;
+function startPreview() {
+  if (prevBusy || document.hidden || (page !== 'overview' && page !== 'stream')) return;
+  prevBusy = true;
+  const img = new Image();
+  img.onload = () => { $('prev').src = $('heroShot').src = img.src; $('prevUpd').textContent = 'آخر تحديث ' + new Date().toLocaleTimeString(LOC); prevBusy = false; setTimeout(startPreview, 3000); };
+  img.onerror = () => { prevBusy = false; setTimeout(startPreview, 6000); };
+  img.src = '/api/preview?t=' + Date.now();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); startPreview(); } });
+
+// ---------------- screen content (/data, saved by the TAQAT app) ----------------
+let D = null, saveT = null;
+function defaults() {
+  return { theme: 'light', lang: 'ar', mode: 'auto', start: '09:00', end: '17:00', youtubeId: '', earned: 0, contracts: 0,
+    startDate: new Date().toISOString().slice(0, 10), programDays: 90, hireLink: '', liveSince: Date.now(), msgs: [], list: [], logos: [], alert: null, members: [] };
+}
+function save(now) {
+  clearTimeout(saveT);
+  saveT = setTimeout(async () => {
+    try {
+      const r = await fetch('/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(D) });
+      if (r.status === 401) return api('/api/status');
+      if (!r.ok) throw 0;
+      toast('✓ حُفظ، يظهر على الشاشة خلال ثوانٍ');
+    } catch { toast('لم يُحفظ: تأكد أن السيرفر يعمل', true); }
+  }, now ? 0 : 350);
+}
+async function loadData() {
+  let saved = {};
+  try { const r = await fetch('/data'); if (r.status === 401) return api('/api/status'); saved = await r.json(); } catch { toast('تعذّر تحميل بيانات الشاشة', true); }
+  D = { ...defaults(), ...saved };
+  for (const k of ['msgs', 'list', 'logos', 'members']) if (!Array.isArray(D[k])) D[k] = [];
+  document.querySelectorAll('[data-k]').forEach(e => { e.value = D[e.dataset.k] ?? ''; });
+  document.querySelectorAll('input[name=mode]').forEach(r => { r.checked = r.value === D.mode; });
+  document.querySelectorAll('input[name=vtheme]').forEach(r => { r.checked = r.value === D.theme; });
+  document.querySelectorAll('#langSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === D.lang));
+  $('logos').value = D.logos.join('\n');
+  renderData();
+}
+function renderData() {
+  if (!D) return;
+  const V = D.members.filter(m => !m.off), hired = V.filter(m => m.h).length;
+  // overview KPIs
+  $('kHired').innerHTML = `${n(hired)} <small>من ${n(V.length)}</small>`;
+  $('kHiredF').textContent = V.length ? `باقي ${n(V.length - hired)} عضو` : 'أضف الأعضاء من صفحة الأعضاء';
+  Charts.ring($('kHiredRing'), V.length ? hired / V.length : 0, '--c-2');
+  const days = Math.max(1, +D.programDays || 90), start = Date.parse(D.startDate);
+  const day = isNaN(start) ? null : Math.floor((Date.now() - start) / 864e5) + 1;
+  const dshow = day == null ? null : Math.max(0, Math.min(days, day));
+  $('kDay').innerHTML = dshow == null ? '—' : `${n(dshow)} <small>من ${n(days)}</small>`;
+  $('kDayF').textContent = day == null ? 'حدّد تاريخ البدء' : day < 1 ? `يبدأ بعد ${n(1 - day)} يوم` : day > days ? 'انتهى البرنامج' : `باقي ${n(days - day)} يوم`;
+  Charts.ring($('kDayRing'), dshow == null ? 0 : dshow / days, '--c-1');
+  const fl = +D.contracts || 0;
+  $('kFl').innerHTML = `${n(fl)} <small>مشروع</small>`;
+  $('kFlF').replaceChildren('بقيمة ', Object.assign(mk('bdi', null, money(D.earned)), { dir: 'ltr' }));
+  $('mEarned').textContent = money(D.earned); $('mContracts').textContent = fl ? money(Math.round((+D.earned || 0) / fl)) : '—';
+  $('liveSinceHint').textContent = D.liveSince ? 'العدّاد يحسب منذ ' + new Date(D.liveSince).toLocaleString(LOC, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+  $('nb-members').textContent = V.length ? n(V.length) : '';
+  drawMembers(); renderMembers(); renderPlaylist();
+}
+document.addEventListener('change', e => {
+  const t = e.target, k = t.dataset && t.dataset.k;
+  if (!D) return;
+  if (k) { D[k] = t.type === 'number' ? Math.max(0, +t.value || 0) : t.value.trim(); save(); renderData(); }
+  else if (t.name === 'mode') { D.mode = t.value; save(); }
+  else if (t.name === 'vtheme') { D.theme = t.value; save(); }
+  else if (t.id === 'logos') { D.logos = t.value.split('\n').map(x => x.trim()).filter(Boolean); save(); }
+});
+$('langSeg').onclick = e => { const b = e.target.closest('button'); if (!b || !D) return; D.lang = b.dataset.v; document.querySelectorAll('#langSeg button').forEach(x => x.classList.toggle('on', x === b)); save(); };
+$('restart').onclick = async () => { if (await ask('تصفير عدّاد وقت البث؟', 'يبدأ العدّاد على الشاشة من الصفر الآن.', { ok: 'تصفير' })) { D.liveSince = Date.now(); save(true); renderData(); } };
+
+// ---------------- members ----------------
+let mFilter = 'all';
+$('mCat').innerHTML = '<option value="">كل الأقسام</option>' + CATS.map((c, i) => `<option value="${i}">${c}</option>`).join('');
+$('mFilter').onclick = e => { const b = e.target.closest('button'); if (!b) return; mFilter = b.dataset.f; document.querySelectorAll('#mFilter button').forEach(x => x.classList.toggle('on', x === b)); renderMembers(); };
+$('q').oninput = $('mCat').onchange = () => renderMembers();
+function renderMembers() {
+  if (!D) return;
+  const all = D.members, V = all.filter(m => !m.off), hired = V.filter(m => m.h).length;
+  $('mbTotal').textContent = n(all.length); $('mbShown').textContent = n(V.length); $('mbHired').textContent = n(hired); $('mbLeft').textContent = n(V.length - hired);
+  const q = $('q').value.trim().toLowerCase(), cat = $('mCat').value;
+  const tb = $('members'); tb.replaceChildren();
+  all.forEach((m, i) => {
+    if (q && !`${m.n} ${m.en || ''} ${m.r || ''}`.toLowerCase().includes(q)) return;
+    if (cat !== '' && String(m.c) !== cat) return;
+    if (mFilter === 'hired' && !m.h || mFilter === 'left' && (m.h || m.off) || mFilter === 'off' && !m.off) return;
+    const tr = document.createElement('tr'); tr.className = (m.h ? 'hired ' : '') + (m.off ? 'off' : '');
+    const td = () => tr.insertCell();
+    td().append(mk('span', 'num', i + 1));
+    const p = mk('div', 'person'), av = mk('span', 'av');
+    if (/^https:\/\//.test(m.img || '')) av.style.backgroundImage = `url(${JSON.stringify(m.img)})`; else av.textContent = (m.n || '?').trim().charAt(0);
+    const inp = (f, ltr) => { const x = mk('input', 'cell'); x.value = m[f] || ''; if (ltr) x.dir = 'ltr'; x.onchange = () => { m[f] = x.value.trim(); save(); }; return x; };
+    p.append(av, inp('n')); td().append(p);
+    td().append(inp('en', true)); td().append(inp('r'));
+    const sel = mk('select', 'cell'); CATS.forEach((c, j) => sel.add(new Option(c, j, false, j === m.c)));
+    sel.onchange = () => { m.c = +sel.value; save(); drawMembers(); }; td().append(sel);
+    const sw = (f, inv) => { const l = mk('label', 'switch'), x = mk('input'); x.type = 'checkbox'; x.checked = inv ? !m[f] : !!m[f];
+      x.onchange = () => { m[f] = inv ? !x.checked : x.checked; save(); renderData(); }; l.append(x); return l; };
+    td().append(sw('h')); td().append(sw('off', true));
+    const lt = td(); if (/^https:\/\//.test(m.url || '')) { const a = mk('a', 'btn sm ghost'); a.href = m.url; a.target = '_blank'; a.rel = 'noopener'; a.innerHTML = icon('ext'); lt.append(a); }
+    tb.append(tr);
+  });
+  if (!tb.children.length) { const r = tb.insertRow(), c = r.insertCell(); c.colSpan = 8; c.innerHTML = `<div class="empty">${icon('search')}لا يوجد أعضاء بهذا البحث</div>`; }
+}
+$('mAdd').onclick = () => {
+  D.members.push({ n: 'عضو جديد', en: '', r: CATS[0], c: 0, h: false });
+  $('q').value = ''; mFilter = 'all'; document.querySelectorAll('#mFilter button').forEach(x => x.classList.toggle('on', x.dataset.f === 'all'));
+  save(); renderData();
+  const rows = $('members').rows, last = rows[rows.length - 1]; last.scrollIntoView({ block: 'center' }); last.querySelector('input').select();
+};
+
+// ---------------- playlist + media ----------------
+function renderPlaylist() {
+  const ul = $('plList'); ul.replaceChildren();
+  if (!D.list.length) { ul.innerHTML = `<li class="empty" style="background:none;border:0">${icon('film')}القائمة فارغة: تظهر «نعود قريباً»</li>`; return; }
+  D.list.forEach((p, i) => {
+    const li = mk('li'); li.append(mk('span', 'n', i + 1));
+    const ic = mk('span'); ic.innerHTML = icon(p.type === 'image' ? 'image' : 'film'); li.append(ic, mk('span', 'u', p.url));
+    if (p.type === 'image') li.append(mk('span', 'pill', (p.dur || 8) + ' ث'));
+    const b = (name, title, fn, dis) => { const x = mk('button', 'btn sm ghost'); x.innerHTML = icon(name); x.title = title; x.disabled = !!dis; x.onclick = fn; return x; };
+    li.append(b('up', 'لأعلى', () => { [D.list[i - 1], D.list[i]] = [D.list[i], D.list[i - 1]]; save(); renderPlaylist(); }, i === 0),
+      b('down', 'لأسفل', () => { [D.list[i + 1], D.list[i]] = [D.list[i], D.list[i + 1]]; save(); renderPlaylist(); }, i === D.list.length - 1),
+      b('x', 'حذف من القائمة', () => { D.list.splice(i, 1); save(); renderPlaylist(); }));
+    ul.append(li);
+  });
+}
+const addToList = (url, type, dur) => { D.list.push({ type, url, dur: dur || 8 }); save(); renderPlaylist(); toast('أُضيف إلى قائمة التشغيل'); };
+$('plAdd').onclick = () => { const url = $('plUrl').value.trim(); if (!url) return; addToList(url, $('plType').value, +$('plDur').value || 8); $('plUrl').value = ''; };
+const fsize = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : (b / 1e6).toFixed(1) + ' MB';
+async function loadFiles() {
+  let list; try { list = await api('/api/media'); } catch { return; }
+  const box = $('files'); box.replaceChildren();
+  if (!list.length) { box.innerHTML = `<div class="empty" style="grid-column:1/-1">${icon('film')}لا توجد ملفات بعد</div>`; return; }
+  for (const f of list) {
+    const isImg = /\.(jpe?g|png)$/i.test(f.name), url = 'media/' + f.name;
+    const c = mk('div', 'file'), th = mk('div', 'th');
+    if (isImg) th.style.backgroundImage = `url(${JSON.stringify('/media/' + encodeURIComponent(f.name))})`;
+    else { const v = mk('video'); v.src = '/media/' + encodeURIComponent(f.name) + '#t=1'; v.muted = true; v.preload = 'metadata'; th.append(v); }
+    const fb = mk('div', 'fb'); fb.append(mk('div', 'fn', f.name));
+    const fm = mk('div', 'fm'); fm.append(mk('small', null, fsize(f.size)));
+    const inList = D && D.list.some(p => p.url === url);
+    const add = mk('button', 'btn sm'); add.innerHTML = icon(inList ? 'check' : 'plus') + (inList ? 'في القائمة' : 'للقائمة'); add.disabled = inList;
+    add.onclick = () => { addToList(url, isImg ? 'image' : 'video', 8); loadFiles(); };
+    const del = mk('button', 'btn sm danger'); del.innerHTML = icon('trash'); del.title = 'حذف الملف';
+    del.onclick = async () => { if (await ask('حذف ' + f.name + '؟', 'سيُحذف الملف من السيرفر نهائياً.', { ok: 'حذف', danger: true })) api('/api/media?name=' + encodeURIComponent(f.name), { method: 'DELETE' }).then(() => { toast('حُذف الملف'); loadFiles(); }).catch(fail); };
+    fm.append(add, del); fb.append(fm); c.append(th, fb); box.append(c);
+  }
+}
+async function upload(files) {
+  for (const f of files) {
+    await new Promise(done => {
+      const x = new XMLHttpRequest();
+      x.open('POST', '/api/media?name=' + encodeURIComponent(f.name)); x.setRequestHeader('X-Taqat', '1');
+      $('upWrap').hidden = false; $('upTx').textContent = 'يرفع ' + f.name + '…';
+      x.upload.onprogress = e => { $('upBar').style.width = (e.loaded / e.total * 100) + '%'; };
+      x.onload = () => { x.status === 200 ? toast('تم رفع ' + f.name) : toast('فشل رفع ' + f.name, true); done(); };
+      x.onerror = () => { toast('فشل رفع ' + f.name, true); done(); };
+      x.send(f);
+    });
+  }
+  $('upWrap').hidden = true; $('upBar').style.width = 0; $('upTx').textContent = ''; $('file').value = ''; loadFiles();
+}
+$('file').onchange = () => upload([...$('file').files]);
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => upload([...e.dataTransfer.files]));
+
+// ---------------- guests ----------------
+let G = [];
+async function loadGuests() {
+  try { G = await api('/api/guests'); } catch { return; }
+  const conn = G.filter(g => g.connected).length;
+  $('mGuests').textContent = n(conn); $('nb-guests').textContent = G.length ? n(G.length) : '';
+  if (page !== 'guests') return;
+  const box = $('guests'); box.replaceChildren();
+  if (!G.length) { box.innerHTML = `<div class="card empty" style="grid-column:1/-1">${icon('users')}لا يوجد ضيوف بعد. أضف ضيفاً وأرسل له رابطه.</div>`; return; }
+  for (const g of G) {
+    const c = mk('div', 'card guest' + (g.connected ? ' conn' : '') + (g.onScreen ? ' onscreen' : ''));
+    const top = mk('div', 'g-top'), av = mk('span', 'g-av', (g.name || '?').trim().charAt(0)), nm = mk('div', 'g-n');
+    nm.append(mk('b', null, g.name), mk('small', null, g.title || 'ضيف'));
+    top.append(av, nm, mk('span', 'pill ' + (g.connected ? 'ok' : ''), g.connected ? '● متصل' : 'غير متصل'));
+    const row = mk('div', 'g-row'); row.append(mk('span', null, 'على الشاشة'));
+    const sw = mk('label', 'switch'), x = mk('input'); x.type = 'checkbox'; x.checked = g.onScreen; sw.append(x);
+    x.onchange = () => post('/api/guests/update', { id: g.id, onScreen: x.checked }).then(() => { toast(x.checked ? 'سيظهر ' + g.name + ' على الشاشة' : 'أُخفي ' + g.name); loadGuests(); }).catch(fail);
+    row.append(sw);
+    const btns = mk('div', 'btn-row');
+    const cp = mk('button', 'btn sm'); cp.innerHTML = icon('copy') + 'نسخ الرابط';
+    cp.onclick = () => navigator.clipboard.writeText(g.link).then(() => toast('نُسخ رابط ' + g.name + '. أرسله له فقط.'), () => prompt('انسخ الرابط:', g.link));
+    const nl = mk('button', 'btn sm'); nl.innerHTML = icon('refresh') + 'رابط جديد';
+    nl.onclick = async () => { if (await ask('رابط جديد لـ ' + g.name + '؟', 'يتوقف الرابط القديم فوراً ويُقطع اتصاله إن كان متصلاً.', { ok: 'رابط جديد' })) post('/api/guests/update', { id: g.id, newLink: true }).then(() => { toast('أُنشئ رابط جديد'); loadGuests(); }).catch(fail); };
+    const rm = mk('button', 'btn sm danger'); rm.innerHTML = icon('trash'); rm.title = 'حذف';
+    rm.onclick = async () => { if (await ask('حذف ' + g.name + '؟', 'رابطه يتوقف فوراً.', { ok: 'حذف', danger: true })) post('/api/guests/remove', { id: g.id }).then(() => { toast('حُذف ' + g.name); loadGuests(); }).catch(fail); };
+    btns.append(cp, nl, rm);
+    c.append(top, row, btns); box.append(c);
+  }
+}
+$('gAdd').onclick = () => post('/api/guests', { name: $('gName').value, title: $('gTitle').value })
+  .then(() => { $('gName').value = $('gTitle').value = ''; toast('أُضيف الضيف: انسخ رابطه وأرسله له'); loadGuests(); }).catch(fail);
+setInterval(() => { if (!document.hidden) loadGuests(); }, 5000);
+
+// ---------------- metrics + charts (overview) ----------------
+let range = '24h', MX = null, showTable = {};
+const fmtT = t => new Date(t).toLocaleString(LOC, range === '1h' ? { hour: '2-digit', minute: '2-digit', second: '2-digit' } : range === '24h' ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const fmtAxisT = t => noMarks(new Date(t).toLocaleString(LOC, range === '1h' || range === '24h' ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' }));
+$('range').onclick = e => { const b = e.target.closest('button'); if (!b) return; range = b.dataset.r; document.querySelectorAll('#range button').forEach(x => x.classList.toggle('on', x === b)); loadMetrics(); };
+async function loadMetrics() {
+  document.querySelectorAll('.chart').forEach(c => c.classList.add('loading'));
+  try { MX = await api('/api/metrics?range=' + range); } catch { return; }
+  finally { document.querySelectorAll('.chart').forEach(c => c.classList.remove('loading')); }
+  const T = MX.totals;
+  const pct = v => v == null ? '—' : v + '%';
+  $('totals').innerHTML = '';
+  for (const [k, v] of [['على الهواء', pct(T.uptime)], ['الكاميرا', pct(T.camera)], ['أعلى مشاهدة', n(T.peakViewers)], ['متوسط البت', T.avgKbps ? n(T.avgKbps) + ' kbps' : '—'], ['انقطاعات', n(T.drops)], ...(T.chat != null ? [['رسائل', n(T.chat)]] : [])]) {
+    const s = mk('span'); s.append(k + ' '); s.append(mk('b', null, v)); $('totals').append(s);
+  }
+  renderFeed(); drawCharts();
+  Charts.spark($('kViewersSpark'), MX.points.map(p => p.viewers), '--c-1');
+}
+let mxTick = 0;
+setInterval(() => { if (page === 'overview' && !document.hidden && (range === '1h' || ++mxTick % 3 === 0)) loadMetrics(); }, 10000);
+const KIND_IC = { live: 'radio', stop: 'stop', warn: 'alert', camera: 'cam', guest: 'users', media: 'film', config: 'gear', login: 'shield', chat: 'chat' };
+function renderFeed() {
+  const ul = $('feed'); ul.replaceChildren();
+  if (!MX.events.length) { ul.innerHTML = `<li class="empty">${icon('pulse')}لا نشاطات بعد</li>`; return; }
+  for (const e of MX.events.slice(0, 40)) {
+    const li = mk('li', 'k-' + e.kind), ic = mk('span', 'f-ic'); ic.innerHTML = icon(KIND_IC[e.kind] || 'pulse');
+    const d = mk('div'); d.append(mk('p', null, e.text), mk('small', null, ago(e.t))); d.title = new Date(e.t).toLocaleString(LOC);
+    li.append(ic, d); ul.append(li);
+  }
+}
+function card(id) { return $(id).closest('.card'); }
+function drawCharts() {
+  if (page !== 'overview') return;
+  drawMembers();
+  if (!MX) return;
+  const P = MX.points, base = { from: MX.from, to: MX.to, step: MX.step, fmtT, fmtAxisT };
+  const tbl = (key, host, head, rows, draw) => showTable[key] ? Charts.table(host, head, rows) : (host.querySelector('.tbl-wrap') && host.replaceChildren(), draw());
+  const rowsOf = f => P.slice().reverse().filter(p => p[f] != null).slice(0, 300).map(p => [fmtT(p.t), n(p[f])]);
+  tbl('viewers', $('chViewers'), ['الوقت', 'المشاهدون'], rowsOf('viewers'), () => Charts.line($('chViewers'), { ...base, name: 'مشاهد', color: '--c-1',
+    points: P.map(p => ({ t: p.t, v: p.viewers })), fmt: n, empty: 'لا أرقام مشاهدة بعد: تحتاج مفتاح YouTube API وبثاً عاماً' }));
+  tbl('kbps', $('chKbps'), ['الوقت', 'kbps'], rowsOf('kbps'), () => Charts.line($('chKbps'), { ...base, name: 'kbps', color: '--c-1',
+    points: P.map(p => ({ t: p.t, v: p.live ? p.kbps : null })), fmt: v => n(Math.round(v)) + ' kbps', ref: { v: MX.target.kbps, label: 'المضبوط ' + n(MX.target.kbps) }, empty: 'لم يكن البث يعمل في هذه الفترة' }));
+  tbl('fps', $('chFps'), ['الوقت', 'fps'], rowsOf('fps'), () => Charts.line($('chFps'), { ...base, name: 'fps', color: '--c-1', yMax: Math.ceil(MX.target.fps * 1.2 / 10) * 10,
+    points: P.map(p => ({ t: p.t, v: p.live ? p.fps : null })), fmt: v => v.toFixed(1) + ' fps', ref: { v: MX.target.fps, label: 'الهدف ' + MX.target.fps }, empty: 'لم يكن البث يعمل في هذه الفترة' }));
+  const dayLbl = d => { const [, m, dd] = d.split('-'); return +dd + '/' + +m; };
+  tbl('uptime', $('chUptime'), ['اليوم', 'على الهواء', 'الكاميرا', 'أعلى مشاهدة'], MX.daily.slice().reverse().map(d => [dayLbl(d.day), d.uptime == null ? '—' : d.uptime + '%', d.camera == null ? '—' : d.camera + '%', n(d.peak)]),
+    () => Charts.columns($('chUptime'), { name: 'على الهواء', color: '--c-1', max: 100, fmt: v => v + '%', fmtAxis: v => v + '%',
+      items: MX.daily.map(d => ({ label: dayLbl(d.day), v: d.uptime, title: new Date(d.day + 'T12:00').toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' }),
+        extra: d.uptime == null ? [] : [{ value: d.camera + '%', name: 'الكاميرا متصلة' }, { value: n(d.peak), name: 'أعلى مشاهدة' }] })) }));
+}
+function drawMembers() {
+  if (!D || page !== 'overview') return;
+  const V = D.members.filter(m => !m.off);
+  const rows = CATS.map((c, i) => { const inCat = V.filter(m => m.c === i), h = inCat.filter(m => m.h).length; return { label: c, parts: [h, inCat.length - h] }; });
+  if (showTable.members) return Charts.table($('chMembers'), ['القسم', 'تم توظيفهم', 'باقون'], rows.map(r => [r.label, r.parts[0], r.parts[1]]));
+  if (!V.length) { $('chMembers').innerHTML = `<div class="empty">${icon('id')}لا أعضاء ظاهرون بعد</div>`; return; }
+  Charts.stackRows($('chMembers'), { rows, series: [{ name: 'تم توظيفهم', color: '--c-2' }, { name: 'باقون', color: '--c-1' }], fmtTotal: r => `${r.parts[0]} / ${r.parts[0] + r.parts[1]}` });
+}
+document.querySelectorAll('[data-tbl]').forEach(b => b.onclick = () => {
+  const key = b.closest('[data-chart]').dataset.chart; showTable[key] = !showTable[key];
+  b.innerHTML = icon(showTable[key] ? 'chart' : 'table') + (showTable[key] ? 'رسم' : 'جدول');
+  drawCharts();
+});
+
+// ---------------- account / settings ----------------
+async function loadAccount() {
+  let a; try { a = await api('/api/account'); } catch { return; }
+  const u = a.user || 'admin';
+  $('userNm').textContent = $('menuUser').textContent = u; $('pwUser').value = u;
+  $('avatar').textContent = u.charAt(0).toUpperCase();
+  $('menuSince').textContent = a.since ? 'دخلت ' + ago(a.since) : '';
+  const h = new Date().getHours();
+  $('greet').textContent = (h < 12 ? 'صباح الخير' : 'مساء الخير') + '، ' + u;
+  const rows = [
+    ['shield', 'الجلسة الحالية', a.expires ? 'تنتهي ' + new Date(a.expires).toLocaleString(LOC, { dateStyle: 'medium', timeStyle: 'short' }) : '—'],
+    ['users', 'الأجهزة المسجّلة', n(a.sessions) + (a.sessions > 1 ? ' أجهزة' : ' جهاز')],
+    ['key', 'آخر تغيير لكلمة السر', a.passwordUpdated ? new Date(a.passwordUpdated).toLocaleDateString(LOC, { dateStyle: 'medium' }) : '—']
+  ];
+  $('acct').replaceChildren(...rows.map(([ic, t, s]) => { const r = mk('div', 'check-row'); r.innerHTML = icon(ic); const d = mk('div', 't'); d.append(mk('b', null, t), mk('small', null, s)); r.append(d); return r; }));
+}
+$('pwForm').onsubmit = async e => {
+  e.preventDefault();
+  if ($('pwNew').value !== $('pwNew2').value) return toast('كلمتا السر الجديدتان غير متطابقتين', true);
+  try { await post('/api/account/password', { current: $('pwCur').value, next: $('pwNew').value }); toast('تغيّرت كلمة السر، وسُجّل خروج الأجهزة الأخرى'); $('pwForm').reset(); loadAccount(); } catch (err) { fail(err); }
+};
+$('outOthers').onclick = async () => { if (await ask('تسجيل خروج الأجهزة الأخرى؟', 'كل من دخل اللوحة من جهاز آخر سيحتاج كلمة السر من جديد.', { ok: 'تسجيل خروجهم' })) post('/api/account/logout-others').then(() => { toast('تم'); loadAccount(); }).catch(fail); };
+
+// ---------------- boot ----------------
+route();
+loadAccount();
+loadData();
+loadGuests();
+})();

@@ -1,12 +1,26 @@
 // TAQAT stream controller: runs the TAQAT page in Chromium on a virtual screen,
 // streams it with ffmpeg, and serves the control dashboard on :8080.
-// Auth is done by Caddy in front of this process; it only listens inside the container.
+// It only listens inside the container; Caddy in front adds HTTPS. The login is our own (auth.js).
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+const auth = require('./auth');
 
+const UI = path.join(__dirname, 'ui');
 const DATA = '/app/data', MEDIA = '/app/taqat/media', CFG = path.join(DATA, 'stream.json');
 const TAQAT = { host: '127.0.0.1', port: 5177 };
 const MEDIA_EXT = /\.(mp4|webm|jpe?g|png)$/i;
 const log = (...a) => console.log(new Date().toISOString(), ...a);
+
+// ---------- activity feed + history for the dashboard charts (kept in data/metrics.json) ----------
+const METRICS = path.join(DATA, 'metrics.json');
+const M = { minutes: [], events: [] };   // minutes: [t, live%, camera%, fps, kbps, viewers|null, chat]
+try { Object.assign(M, JSON.parse(fs.readFileSync(METRICS, 'utf8'))); } catch {}
+const saveMetrics = () => { try { fs.writeFileSync(METRICS + '.tmp', JSON.stringify(M)); fs.renameSync(METRICS + '.tmp', METRICS); } catch {} };
+setInterval(saveMetrics, 5 * 60000).unref();
+// kinds: live, stop, warn, camera, guest, media, config, login, chat
+function event(kind, text) {
+  M.events.push({ t: Date.now(), kind, text: String(text).slice(0, 160) });
+  if (M.events.length > 300) M.events.splice(0, M.events.length - 300);
+}
 
 // ---------- persisted stream config ----------
 // Output quality from deploy/.env (default 1080p at 60 fps; the screen is drawn at 1920x1080 either way)
@@ -34,12 +48,15 @@ function supervise(name, cmd, args, opts = {}) {
     child.stdout.on('data', onOut); child.stderr.on('data', onOut);
     child.on('exit', code => {
       log(name, 'exited', code);
+      if (name === 'ffmpeg') event(p.stopped ? 'stop' : 'warn', p.stopped ? 'توقف الإرسال إلى المنصة' : 'انقطع الإرسال (رمز ' + code + ')، يعاد التشغيل');
+      if (name === 'chromium' && !p.stopped) event('warn', 'توقفت شاشة المشاهد، يعاد تشغيلها');
       if (p.proc === child) { p.proc = null; p.startedAt = null; }
       if (!p.stopped && (!p.shouldRun || p.shouldRun())) { p.restarts++; setTimeout(() => { if (!p.proc && !p.stopped) p.start(); }, 3000); }
     });
     log(name, 'started');
     // A new send to YouTube usually means a new broadcast: look for it again instead of keeping the old chat
     if (name === 'ffmpeg' && typeof ytNewBroadcast === 'function') ytNewBroadcast();
+    if (name === 'ffmpeg') event('live', p.restarts ? 'عاد الإرسال إلى المنصة' : 'بدأ الإرسال إلى المنصة');
   };
   p.stop = () => { p.stopped = true; if (p.proc) { p.proc.kill('SIGINT'); const c = p.proc; setTimeout(() => c.exitCode === null && c.kill('SIGKILL'), 5000); } };
   return p;
@@ -88,7 +105,7 @@ async function pollCamera() {
     const r = await fetch(CAM_API, { signal: AbortSignal.timeout(2000) });
     const j = r.ok ? await r.json() : {};
     const ready = !!j.ready;
-    if (ready !== camera.ready) log('camera', ready ? 'connected' : 'disconnected');
+    if (ready !== camera.ready) { log('camera', ready ? 'connected' : 'disconnected'); event('camera', ready ? 'اتصلت كاميرا القاعة' : 'انقطعت كاميرا القاعة'); }
     camera = { ready, since: ready ? (camera.since || Date.now()) : null, tracks: j.tracks || [] };
   } catch { camera = { ready: false, since: null, tracks: [] }; }
 }
@@ -221,7 +238,7 @@ async function ytTick() {
       if (!it || !it.liveStreamingDetails || !it.liveStreamingDetails.activeLiveChatId || it.liveStreamingDetails.actualEndTime) {
         yt.error = 'الفيديو ليس بثاً مباشراً نشطاً'; ytReset(); yt.nextTry = Date.now() + (cfg.ytVideo ? 60000 : 5000); return;
       }
-      if (yt.chatId !== it.liveStreamingDetails.activeLiveChatId) { yt.chatId = it.liveStreamingDetails.activeLiveChatId; yt.page = null; yt.primed = false; }
+      if (yt.chatId !== it.liveStreamingDetails.activeLiveChatId) { if (!yt.chatId) event('chat', 'اتصلت دردشة يوتيوب بالبث'); yt.chatId = it.liveStreamingDetails.activeLiveChatId; yt.page = null; yt.primed = false; }
       yt.viewers = it.liveStreamingDetails.concurrentViewers ? +it.liveStreamingDetails.concurrentViewers : null;
       yt.likes = it.statistics && it.statistics.likeCount ? +it.statistics.likeCount : null;
     }
@@ -239,8 +256,8 @@ async function ytTick() {
     yt.primed = true;
     for (const m of take) {
       if (yt.msgs.some(x => x.id === m.id)) continue;   // already shown (e.g. re-read after a restart)
-      yt.msgs.push(m);
-      if (m.sc) yt.alerts.push({ id: m.at + m.id, name: m.w, amt: m.sc, text: m.t });
+      yt.msgs.push(m); sampler.chat++;
+      if (m.sc) { yt.alerts.push({ id: m.at + m.id, name: m.w, amt: m.sc, text: m.t }); event('chat', 'سوبر تشات من ' + m.w + ': ' + m.sc); }
     }
     yt.msgs = yt.msgs.slice(-30); yt.alerts = yt.alerts.slice(-5);
     yt.error = null;
@@ -296,6 +313,76 @@ const status = () => ({
     viewers: yt.viewers, likes: yt.likes, messages: yt.msgs.length, error: yt.error }, log: cleanTail(ffmpeg.tail).slice(-12)
 });
 
+// ---------- samples every 5s → last hour in memory, per-minute history for 14 days ----------
+const kbpsOf = s => { const m = String(s || '').match(/([\d.]+)\s*(k|m)?bits/i); return m ? +m[1] * (/m/i.test(m[2] || '') ? 1000 : 1) : 0; };
+const sampler = { recent: [], cur: null, chat: 0 };
+function sample() {
+  const now = Date.now(), st = ffmpeg.stats.at && now - ffmpeg.stats.at < 10000 ? ffmpeg.stats : null;
+  const s = [now, ffmpeg.proc && st ? 1 : 0, camera.ready ? 1 : 0, st ? st.fps : 0, st ? Math.round(kbpsOf(st.bitrate)) : 0, yt.viewers];
+  sampler.recent.push(s); if (sampler.recent.length > 720) sampler.recent.shift();
+  const minute = Math.floor(now / 60000) * 60000;
+  if (sampler.cur && sampler.cur.t !== minute) {
+    const c = sampler.cur, n = c.n || 1;
+    M.minutes.push([c.t, Math.round(c.live / n * 100), Math.round(c.cam / n * 100), +(c.fps / n).toFixed(1), Math.round(c.kbps / n), c.viewers, sampler.chat]);
+    sampler.chat = 0; sampler.cur = null;
+    const keep = now - 14 * 864e5; while (M.minutes.length && M.minutes[0][0] < keep) M.minutes.shift();
+  }
+  if (!sampler.cur) sampler.cur = { t: minute, n: 0, live: 0, cam: 0, fps: 0, kbps: 0, viewers: null };
+  const c = sampler.cur; c.n++; c.live += s[1]; c.cam += s[2]; c.fps += s[3]; c.kbps += s[4];
+  if (s[5] != null) c.viewers = Math.max(c.viewers || 0, s[5]);
+}
+setInterval(sample, 5000);
+
+// The dashboard's charts: one time range, bucketed so a chart never gets more than ~360 points
+const RANGES = { '1h': 36e5, '24h': 864e5, '7d': 7 * 864e5, '14d': 14 * 864e5 };
+const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function metrics(range) {
+  range = RANGES[range] ? range : '24h';
+  const span = RANGES[range], now = Date.now(), from = now - span;
+  let points, step;
+  if (range === '1h') {
+    step = 5000;
+    points = sampler.recent.filter(s => s[0] >= from).map(s => ({ t: s[0], live: s[1] * 100, cam: s[2] * 100, fps: s[3], kbps: s[4], viewers: s[5], chat: null }));
+  } else {
+    step = range === '24h' ? 5 * 60000 : range === '7d' ? 30 * 60000 : 60 * 60000;
+    const buckets = new Map();
+    for (const m of M.minutes) {
+      if (m[0] < from) continue;
+      const k = Math.floor(m[0] / step) * step, b = buckets.get(k) || { t: k, n: 0, live: 0, cam: 0, fps: 0, kbps: 0, viewers: null, chat: 0 };
+      b.n++; b.live += m[1]; b.cam += m[2]; b.fps += m[3]; b.kbps += m[4]; b.chat += m[6] || 0;
+      if (m[5] != null) b.viewers = Math.max(b.viewers || 0, m[5]);
+      buckets.set(k, b);
+    }
+    points = [...buckets.values()].sort((a, b) => a.t - b.t).map(b => ({ t: b.t, live: Math.round(b.live / b.n), cam: Math.round(b.cam / b.n),
+      fps: +(b.fps / b.n).toFixed(1), kbps: Math.round(b.kbps / b.n), viewers: b.viewers, chat: b.chat }));
+  }
+  // uptime per day, last 14 days: share of the minutes the server recorded that day that were on air
+  const days = new Map();
+  for (const m of M.minutes) {
+    const k = dayKey(m[0]), d = days.get(k) || { n: 0, live: 0, cam: 0, peak: null, chat: 0 };
+    d.n++; d.live += m[1]; d.cam += m[2]; d.chat += m[6] || 0; if (m[5] != null) d.peak = Math.max(d.peak || 0, m[5]);
+    days.set(k, d);
+  }
+  const daily = [];
+  for (let i = 13; i >= 0; i--) {
+    const k = dayKey(now - i * 864e5), d = days.get(k);
+    daily.push(d ? { day: k, uptime: Math.round(d.live / d.n), camera: Math.round(d.cam / d.n), minutes: d.n, peak: d.peak, chat: d.chat }
+      : { day: k, uptime: null, camera: null, minutes: 0, peak: null, chat: 0 });
+  }
+  const on = points.filter(p => p.live > 0), avg = (a, f) => a.length ? a.reduce((x, p) => x + p[f], 0) / a.length : null;
+  const totals = {
+    uptime: points.length ? Math.round(avg(points, 'live')) : null,
+    camera: points.length ? Math.round(avg(points, 'cam')) : null,
+    peakViewers: points.reduce((a, p) => p.viewers != null ? Math.max(a || 0, p.viewers) : a, null),
+    avgKbps: on.length ? Math.round(avg(on, 'kbps')) : null,
+    avgFps: on.length ? +avg(on, 'fps').toFixed(1) : null,
+    chat: range === '1h' ? null : points.reduce((a, p) => a + (p.chat || 0), 0),
+    drops: M.events.filter(e => e.t >= from && e.kind === 'warn').length
+  };
+  return { range, from, to: now, step, points, daily, totals, events: M.events.slice(-60).reverse(),
+    target: { fps: OUT_FPS, kbps: Number(cfg.bitrate) || BR_DEFAULT } };
+}
+
 // ---------- routes ----------
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -303,7 +390,36 @@ http.createServer(async (req, res) => {
   // Every state-changing API call must carry this header: browsers can't add it cross-site without CORS, which blocks CSRF.
   if (p.startsWith('/api/') && req.method !== 'GET' && req.headers['x-taqat'] !== '1') return send(res, 403, { error: 'forbidden' });
   try {
-    if (p === '/' || p === '/dashboard') return send(res, 200, fs.readFileSync(path.join(__dirname, 'dashboard.html')), 'text/html');
+    // mediamtx asks here before every publish/read; mtxAuth checks the caller's IP itself
+    if (p === '/mtx-auth' && req.method === 'POST') return mtxAuth(req, res);
+    // ----- login (our own page; Caddy no longer asks for a password) -----
+    if (p === '/login') {
+      if (auth.session(req)) { res.writeHead(302, { Location: '/admin' }); return res.end(); }
+      return send(res, 200, fs.readFileSync(path.join(UI, 'login.html')), 'text/html');
+    }
+    if (p === '/api/login' && req.method === 'POST') {
+      const r = auth.login(req, await readJson(req).catch(() => ({})));
+      if (r.cookie) res.setHeader('Set-Cookie', r.cookie);
+      if (r.status === 200) event('login', 'دخول إلى اللوحة باسم ' + r.body.user);
+      return send(res, r.status, r.body);
+    }
+    if (p === '/favicon.svg' || p === '/favicon.ico') return send(res, 200, fs.readFileSync(path.join(UI, 'favicon.svg')), 'image/svg+xml');
+    if (!auth.gate(req, res, p)) return;
+    if (p === '/api/logout' && req.method === 'POST') { res.setHeader('Set-Cookie', auth.logout(req)); return send(res, 200, { ok: true }); }
+    if (p === '/api/account' && req.method === 'GET') return send(res, 200, auth.info(req));
+    if (p === '/api/account/password' && req.method === 'POST') {
+      const r = auth.changePassword(req, await readJson(req).catch(() => ({})));
+      if (r.cookie) res.setHeader('Set-Cookie', r.cookie);
+      if (r.status === 200) event('login', 'تغيّرت كلمة سر اللوحة');
+      return send(res, r.status, r.status === 200 ? { ok: true } : r.body);
+    }
+    if (p === '/api/account/logout-others' && req.method === 'POST') { auth.logoutOthers(req); return send(res, 200, auth.info(req)); }
+    // ----- the dashboard: one page with every section -----
+    if (p === '/' || p === '/dashboard') { res.writeHead(302, { Location: '/admin' }); return res.end(); }
+    if (p === '/admin') return send(res, 200, fs.readFileSync(path.join(UI, 'dashboard.html')), 'text/html');
+    const um = p.match(/^\/ui\/([\w-]+\.(css|js|svg))$/);
+    if (um && fs.existsSync(path.join(UI, um[1]))) return send(res, 200, fs.readFileSync(path.join(UI, um[1])), { css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml' }[um[2]]);
+    if (p === '/api/metrics') return send(res, 200, metrics(url.searchParams.get('range')));
     if (p === '/api/status') return send(res, 200, status());
     // For uptime monitors (UptimeRobot): public, no secrets. 200 only while frames really flow to YouTube.
     if (p === '/healthz') {
@@ -316,7 +432,6 @@ http.createServer(async (req, res) => {
     if (p === '/api/chat') return send(res, 200, { msgs: yt.msgs.slice(-10), alerts: yt.alerts, viewers: yt.viewers, likes: yt.likes });
     if (p === '/api/camera') return send(res, 200, { ready: camera.ready, url: camera.ready ? CAM_URL : null });
     // ----- remote guests -----
-    if (p === '/mtx-auth' && req.method === 'POST') return mtxAuth(req, res);
     // what the screen shows: on-screen guests that are connected, and the low-delay hall camera
     if (p === '/api/stage') return send(res, 200, {
       hall: readyPaths.has('hall') ? RTC_PAGE('hall') : null,
@@ -332,13 +447,13 @@ http.createServer(async (req, res) => {
       if (!name) return send(res, 400, { error: 'اكتب اسم الضيف' });
       if (guests.length >= 12) return send(res, 400, { error: 'الحد الأقصى 12 ضيفاً: احذف ضيفاً قديماً' });
       const g = { id: newToken(6).replace(/[^A-Za-z0-9]/g, '') || String(Date.now()), name, title, token: newToken(24), onScreen: false, created: Date.now() };
-      guests.push(g); saveGuests(); log('guest added', g.name);
+      guests.push(g); saveGuests(); log('guest added', g.name); event('guest', 'أُضيف الضيف ' + g.name);
       return send(res, 200, { ok: true, id: g.id });
     }
     if (p === '/api/guests/update' && req.method === 'POST') {
       const b = await readJson(req), g = guests.find(x => x.id === b.id);
       if (!g) return send(res, 404, { error: 'not found' });
-      if (typeof b.onScreen === 'boolean') g.onScreen = b.onScreen;
+      if (typeof b.onScreen === 'boolean' && b.onScreen !== g.onScreen) { g.onScreen = b.onScreen; event('guest', (g.onScreen ? 'ظهر على الشاشة: ' : 'أُخفي عن الشاشة: ') + g.name); }
       if (typeof b.name === 'string' && b.name.trim()) g.name = b.name.trim().slice(0, 60);
       if (typeof b.title === 'string') g.title = b.title.trim().slice(0, 80);
       if (b.newLink) { g.token = newToken(24); await kickGuest(g); }
@@ -347,10 +462,10 @@ http.createServer(async (req, res) => {
     if (p === '/api/guests/remove' && req.method === 'POST') {
       const b = await readJson(req), g = guests.find(x => x.id === b.id);
       if (!g) return send(res, 404, { error: 'not found' });
-      guests = guests.filter(x => x !== g); saveGuests(); await kickGuest(g); log('guest removed', g.name);
+      guests = guests.filter(x => x !== g); saveGuests(); await kickGuest(g); log('guest removed', g.name); event('guest', 'حُذف الضيف ' + g.name);
       return send(res, 200, { ok: true });
     }
-    // the hall's speaker/projector page: hears and sees the guests (behind the dashboard login)
+    // the hall's speaker/projector page: hears and sees the guests (needs the dashboard login)
     if (p === '/hall') return send(res, 200, fs.readFileSync(path.join(__dirname, 'hall.html')), 'text/html');
     if (p === '/api/hall') return send(res, 200, { token: cfg.hallToken,
       guests: guests.filter(g => readyPaths.has(guestPath(g))).map(g => ({ id: g.id, name: g.name, title: g.title, path: guestPath(g), onScreen: !!g.onScreen })) });
@@ -366,9 +481,9 @@ http.createServer(async (req, res) => {
     }
     if (p === '/api/start' && req.method === 'POST') {
       if (!cfg.key) return send(res, 400, { error: 'ضع مفتاح البث أولاً' });
-      cfg.want = true; saveCfg(); ffmpeg.restarts = 0; if (!ffmpeg.proc) ffmpeg.start(); return send(res, 200, status());
+      cfg.want = true; saveCfg(); ffmpeg.restarts = 0; event('live', 'طُلب بدء البث من اللوحة'); if (!ffmpeg.proc) ffmpeg.start(); return send(res, 200, status());
     }
-    if (p === '/api/stop' && req.method === 'POST') { cfg.want = false; saveCfg(); ffmpeg.stop(); return send(res, 200, status()); }
+    if (p === '/api/stop' && req.method === 'POST') { cfg.want = false; saveCfg(); event('stop', 'أُوقف البث من اللوحة'); ffmpeg.stop(); return send(res, 200, status()); }
     if (p === '/api/config' && req.method === 'POST') {
       const b = await readJson(req);
       const before = cfg.server + '|' + cfg.key + '|' + cfg.bitrate;
@@ -382,7 +497,7 @@ http.createServer(async (req, res) => {
       // restart ffmpeg only if the stream destination or quality really changed
       const streamChanged = before !== cfg.server + '|' + cfg.key + '|' + cfg.bitrate;
       if (Number(b.bitrate)) cfg.bitrate = Math.max(1000, Math.min(BR_MAX, Number(b.bitrate)));
-      saveCfg();
+      saveCfg(); event('config', 'حُفظت إعدادات ' + ('ytKey' in b || 'ytVideo' in b || b.clearYtKey ? 'دردشة يوتيوب' : 'وجهة البث'));
       if (ffmpeg.proc && streamChanged) {
         ffmpeg.stop();
         let tries = 0;
@@ -392,7 +507,7 @@ http.createServer(async (req, res) => {
       return send(res, 200, status());
     }
     if (p === '/api/reload-viewer' && req.method === 'POST') {
-      chrome.stop(); setTimeout(() => chrome.start(), 1500); return send(res, 200, { ok: true });
+      chrome.stop(); setTimeout(() => chrome.start(), 1500); event('config', 'أُعيد تحميل شاشة المشاهد'); return send(res, 200, { ok: true });
     }
     if (p === '/api/media' && req.method === 'GET') {
       const files = fs.readdirSync(MEDIA).filter(f => MEDIA_EXT.test(f)).map(f => ({ name: f, size: fs.statSync(path.join(MEDIA, f)).size }));
@@ -405,20 +520,20 @@ http.createServer(async (req, res) => {
       let size = 0;
       req.on('data', c => { size += c.length; if (size > 4e9) { req.destroy(); out.destroy(); fs.rm(tmp, () => {}); } });
       req.pipe(out);
-      out.on('finish', () => { fs.renameSync(tmp, path.join(MEDIA, name)); send(res, 200, { ok: true, name }); });
+      out.on('finish', () => { fs.renameSync(tmp, path.join(MEDIA, name)); event('media', 'رُفع الملف ' + name); send(res, 200, { ok: true, name }); });
       out.on('error', () => send(res, 500, { error: 'upload failed' }));
       return;
     }
     if (p === '/api/media' && req.method === 'DELETE') {
       const name = safeName(url.searchParams.get('name'));
       if (!name || !fs.existsSync(path.join(MEDIA, name))) return send(res, 404, { error: 'not found' });
-      fs.unlinkSync(path.join(MEDIA, name)); return send(res, 200, { ok: true });
+      fs.unlinkSync(path.join(MEDIA, name)); event('media', 'حُذف الملف ' + name); return send(res, 200, { ok: true });
     }
-    // Everything of the TAQAT app itself: admin panel, viewer, data and media
-    if (['/admin', '/viewer', '/viewer.js', '/data'].includes(p) || p.startsWith('/media/') || p.startsWith('/assets/')) return proxy(req, res);
+    // Everything of the TAQAT app itself: viewer, its data and media
+    if (['/viewer', '/viewer.js', '/data'].includes(p) || p.startsWith('/media/') || p.startsWith('/assets/')) return proxy(req, res);
     send(res, 404, { error: 'not found' });
   } catch (e) { log('error', e.message); send(res, 500, { error: 'server error' }); }
 }).listen(8080, '0.0.0.0', () => log('control on :8080'));
 
-const shutdown = () => { cfg.want && ffmpeg.proc && ffmpeg.proc.kill('SIGINT'); chrome.stop(); taqat.stop(); setTimeout(() => process.exit(0), 1500); };
+const shutdown = () => { saveMetrics(); cfg.want && ffmpeg.proc && ffmpeg.proc.kill('SIGINT'); chrome.stop(); taqat.stop(); setTimeout(() => process.exit(0), 1500); };
 process.on('SIGTERM', shutdown); process.on('SIGINT', shutdown);
