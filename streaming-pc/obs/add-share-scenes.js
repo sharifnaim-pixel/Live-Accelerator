@@ -1,11 +1,24 @@
-// Adds the screen-share scenes to an OBS scene collection (OBS must be closed: it rewrites the file when it exits).
+// Adds the screen-share scenes to an OBS scene collection and points «التقاط الشاشة» at the primary screen
+// (OBS must be closed: it rewrites the file when it exits). start-obs.cmd runs it before opening OBS.
 //   node add-share-scenes.js [scene-collection.json]
-// Default: %APPDATA%\obs-studio\basic\scenes\TAQAT_Camera.json. A backup is written next to it first.
+// Default: the collection OBS opens (see activeFile). A backup goes to the folder scenes-backup beside
+// scenes: OBS lists every .json in scenes as a collection, and a copy there named "TAQAT Camera" gets opened instead.
 // Scenes added (once; running it again changes nothing). OBS needs every source and scene name to differ:
 //   «شاشة اللابتوب»        the whole screen of this PC, with its sound
 //   «الشاشة + الكاميرا»   the screen, and the hall camera small in the corner
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
-const file = process.argv[2] || path.join(process.env.APPDATA || '', 'obs-studio', 'basic', 'scenes', 'TAQAT_Camera.json');
+// Default: the collection OBS opens (user.ini > SceneCollectionFile), else TAQAT_Camera.json.
+const obsDir = path.join(process.env.APPDATA || '', 'obs-studio'), scenesDir = path.join(obsDir, 'basic', 'scenes');
+const activeFile = () => {
+  for (const ini of ['user.ini', 'global.ini']) {
+    try {
+      const m = fs.readFileSync(path.join(obsDir, ini), 'utf8').match(/^SceneCollectionFile=(.+?)\s*$/m);
+      if (m && fs.existsSync(path.join(scenesDir, m[1]))) return path.join(scenesDir, m[1]);
+    } catch {}
+  }
+  return path.join(scenesDir, 'TAQAT_Camera.json');
+};
+const file = process.argv[2] || activeFile();
 const W = 1280, H = 720;   // the TAQAT Camera profile's canvas (streaming-pc/obs/profile-TAQAT_Camera)
 
 if (!process.argv[2] && process.platform === 'win32') {
@@ -34,9 +47,13 @@ const monitorId = () => {
   } catch { return ''; }
 };
 const mid = monitorId();
-const screen = need('التقاط الشاشة', 'monitor_capture', { method: 0, monitor_id: mid, capture_cursor: true });
-let fixed = false;   // a capture made by an older run of this script has no monitor_id: give it the primary screen
-if (mid && !screen.settings.monitor_id) { screen.settings.monitor_id = mid; delete screen.settings.monitor; fixed = true; }
+// method 1 = DXGI. "Automatic" picks WGC at some starts, and on the hall laptop WGC then shows nothing.
+const screen = need('التقاط الشاشة', 'monitor_capture', { method: 1, monitor_id: mid, capture_cursor: true });
+// Point the capture at the current primary screen. On the hall laptop the same screen's id changes between starts
+// (APPA019 / GSM0001), and OBS shows nothing for an id it cannot find: start OBS with start-obs.cmd to refresh it.
+let fixed = false;
+if (mid && screen.settings.monitor_id !== mid) { screen.settings.monitor_id = mid; delete screen.settings.monitor; fixed = true; }
+if (!screen.settings.method) { screen.settings.method = 1; fixed = true; }
 if (!mid) console.warn('Could not read the monitor id: in OBS, open «التقاط الشاشة» > Properties and choose the display.');
 const sound = need('صوت الجهاز', 'wasapi_output_capture', { device_id: 'default' });
 
@@ -60,10 +77,14 @@ const added = [
   scene('الشاشة + الكاميرا', [item(bg, 1, 0, 0, W, H), item(screen, 2, 0, 0, W, H), item(camera, 3, W - PW - M, H - PH - M, PW, PH), item(sound, 4, 0, 0, W, H)]) && 'الشاشة + الكاميرا'
 ].filter(Boolean);
 
-if (fixed) added.push('الشاشة الرئيسية لـ «التقاط الشاشة»');
+if (fixed) added.push('إعدادات «التقاط الشاشة» (الشاشة الرئيسية، DXGI)');
 if (!added.length) { console.log('Nothing to add: the scenes are already in ' + file); process.exit(0); }
-const backup = file.replace(/\.json$/, '') + '.before-share.json';
-if (!fs.existsSync(backup)) fs.copyFileSync(file, backup);
+const backupDir = path.join(path.dirname(file), '..', 'scenes-backup');
+fs.mkdirSync(backupDir, { recursive: true });
+const backup = path.join(backupDir, path.basename(file, '.json') + '.before-share-' + Date.now() + '.json');
+fs.copyFileSync(file, backup);
+const old = fs.readdirSync(backupDir).filter(n => n.startsWith(path.basename(file, '.json') + '.before-share-')).sort();
+for (const n of old.slice(0, -5)) fs.unlinkSync(path.join(backupDir, n));   // keep the last 5
 const out = JSON.stringify(j, null, 4);
 fs.writeFileSync(file, raw.includes('\r\n') ? out.replace(/\n/g, '\r\n') : out);   // keep the file's line endings
 console.log('Added: ' + added.join('، ') + '\nFile: ' + file + '\nBackup: ' + backup);
