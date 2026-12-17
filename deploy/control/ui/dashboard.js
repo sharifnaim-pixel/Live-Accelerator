@@ -313,7 +313,7 @@ function openMember(i) {
   $('meN').value = m.n || ''; $('meEn').value = m.en || ''; $('meR').value = m.r || ''; $('meC').value = String(m.c || 0);
   $('meUrl').value = m.url || ''; $('meImg').value = m.img || ''; $('meBio').value = m.bio || '';
   $('meH').checked = !!m.h; $('meOn').checked = !m.off;
-  $('meDel').hidden = i < 0; $('meFile').value = '';
+  $('meDel').hidden = i < 0; $('meFile').value = ''; talentSeq++; $('meUrlHint').textContent = URL_HINT; $('meUrlHint').style.color = '';
   meShowImg();
   $('mSheet').classList.add('on'); document.body.classList.add('sheet-open');
   setTimeout(() => $('meN').focus(), 60);
@@ -335,6 +335,24 @@ function meDirty() {
 }
 $('meN').oninput = () => { if (!memberImg($('meImg').value.trim()) && !meBlob) meShowImg(); };
 $('meImg').oninput = () => { meBlob = null; meShowImg(); };
+// a Bright Gaza talent link brings that talent's photo (and English name, if empty) by default
+const TALENT_URL = /^https?:\/\/(?:www\.)?brightgaza\.com\/(?:(?:ar|en)\/)?talents\/\d+\/?(?:[?#].*)?$/i;
+const URL_HINT = $('meUrlHint').textContent;
+let talentSeq = 0;
+async function fetchTalentPhoto() {
+  const u = $('meUrl').value.trim(), hint = $('meUrlHint'), seq = ++talentSeq;
+  if (!TALENT_URL.test(u)) { hint.textContent = URL_HINT; hint.style.color = ''; return; }
+  hint.textContent = 'جارٍ جلب الصورة من Bright Gaza…'; hint.style.color = '';
+  let r, j;
+  try { r = await fetch('/api/talent?url=' + encodeURIComponent(u)); j = await r.json(); } catch { j = { error: 'تعذّر الوصول إلى السيرفر' }; }
+  if (seq !== talentSeq || u !== $('meUrl').value.trim()) return;   // the link changed again meanwhile
+  if (!r || !r.ok || !j.img) { hint.textContent = (j && j.error) || 'لم تُجلب الصورة'; hint.style.color = 'var(--red)'; return; }
+  meBlob = null; $('meFile').value = ''; $('meImg').value = j.img;
+  if (!$('meEn').value.trim() && j.en) $('meEn').value = j.en;
+  meShowImg(); hint.textContent = '✓ جُلبت صورته من Bright Gaza'; hint.style.color = 'var(--green)';
+}
+$('meUrl').onchange = fetchTalentPhoto;
+$('meUrl').onpaste = () => setTimeout(fetchTalentPhoto, 0);
 $('meNoImg').onclick = () => { meBlob = null; $('meImg').value = ''; $('meFile').value = ''; meShowImg(); };
 // the photo is cropped square and made small here, then uploaded only when «حفظ» is pressed
 $('meFile').onchange = async () => {

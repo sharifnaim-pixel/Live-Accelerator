@@ -2,7 +2,7 @@
 // streams it with ffmpeg, and serves the control dashboard on :8080.
 // It only listens inside the container; Caddy in front adds HTTPS. The login is our own (auth.js).
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
-const auth = require('./auth'), devices = require('./devices');
+const auth = require('./auth'), devices = require('./devices'), talent = require('./talent');
 
 const UI = path.join(__dirname, 'ui');
 const DATA = '/app/data', MEDIA = '/app/taqat/media', CFG = path.join(DATA, 'stream.json');
@@ -427,6 +427,8 @@ http.createServer(async (req, res) => {
     }
     if (p === '/api/account/logout-others' && req.method === 'POST') { auth.logoutOthers(req); return send(res, 200, auth.info(req)); }
     // ----- streaming devices: SSH public keys allowed to open the camera tunnel (dashboard → الإعدادات والأمان) -----
+    // a member's photo from their Bright Gaza talent page (the dashboard fills it in when the link changes)
+    if (p === '/api/talent' && req.method === 'GET') { const r = await talent.lookup(url.searchParams.get('url')); return send(res, r.status, r.body); }
     if (p === '/api/devices' && req.method === 'GET') return send(res, 200, { devices: devices.list(), max: devices.MAX });
     if (p === '/api/devices' && req.method === 'POST') {
       // the body is never logged: if someone pastes a private key it is refused and dropped here
