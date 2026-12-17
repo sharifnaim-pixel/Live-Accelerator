@@ -314,6 +314,7 @@ function openMember(i) {
   $('meUrl').value = m.url || ''; $('meImg').value = m.img || ''; $('meBio').value = m.bio || '';
   $('meH').checked = !!m.h; $('meOn').checked = !m.off;
   $('meDel').hidden = i < 0; $('meFile').value = ''; talentSeq++; $('meUrlHint').textContent = URL_HINT; $('meUrlHint').style.color = '';
+  if (!m.img && TALENT_URL.test(m.url || '')) fetchTalentPhoto();   // no photo yet: show the one from Bright Gaza
   meShowImg();
   $('mSheet').classList.add('on'); document.body.classList.add('sheet-open');
   setTimeout(() => $('meN').focus(), 60);
@@ -338,8 +339,9 @@ $('meImg').oninput = () => { meBlob = null; meShowImg(); };
 // a Bright Gaza talent link brings that talent's photo (and English name, if empty) by default
 const TALENT_URL = /^https?:\/\/(?:www\.)?brightgaza\.com\/(?:(?:ar|en)\/)?talents\/\d+\/?(?:[?#].*)?$/i;
 const URL_HINT = $('meUrlHint').textContent;
-let talentSeq = 0;
-async function fetchTalentPhoto() {
+let talentSeq = 0, talentPending = null;
+const fetchTalentPhoto = () => (talentPending = talentPhoto().finally(() => { talentPending = null; }));
+async function talentPhoto() {
   const u = $('meUrl').value.trim(), hint = $('meUrlHint'), seq = ++talentSeq;
   if (!TALENT_URL.test(u)) { hint.textContent = URL_HINT; hint.style.color = ''; return; }
   hint.textContent = 'جارٍ جلب الصورة من Bright Gaza…'; hint.style.color = '';
@@ -374,6 +376,9 @@ async function uploadMemberPhoto(blob) {
 }
 $('mForm').onsubmit = async e => {
   e.preventDefault(); if (meBusy) return;
+  // «حفظ» right after typing the link: wait for its photo; a talent link and no photo: fetch it now
+  if (talentPending) await talentPending;
+  else if (!meBlob && !$('meImg').value.trim() && TALENT_URL.test($('meUrl').value.trim())) await fetchTalentPhoto();
   const v = meValues();
   if (!v.n) return meErr('اكتب اسم العضو بالعربي');
   if (!v.r) return meErr('اكتب التخصص');
