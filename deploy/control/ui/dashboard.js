@@ -191,25 +191,30 @@ function startPreview() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); startPreview(); } });
 
 // ---------------- screen content (/data, saved by the TAQAT app) ----------------
-let D = null, saveT = null;
+let D = null, dirty = false, dataLoaded = false;
 function defaults() {
   return { theme: 'light', lang: 'ar', mode: 'auto', start: '09:00', end: '17:00', youtubeId: '', earned: 0, contracts: 0,
     startDate: new Date().toISOString().slice(0, 10), programDays: 90, hireLink: '', liveSince: Date.now(), msgs: [], list: [], logos: [], alert: null, members: [] };
 }
-function save(now) {
-  clearTimeout(saveT);
-  saveT = setTimeout(async () => {
-    try {
-      const r = await fetch('/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(D) });
-      if (r.status === 401) return api('/api/status');
-      if (!r.ok) throw 0;
-      toast('✓ حُفظ، يظهر على الشاشة خلال ثوانٍ');
-    } catch { toast('لم يُحفظ: تأكد أن السيرفر يعمل', true); }
-  }, now ? 0 : 350);
+// Screen content is saved with one request: changes collect until «حفظ التعديلات» (the bar at the bottom).
+// save(true) is for actions that apply at once (reset the counter, a member's «حفظ»).
+function save(now) { if (now) return postData(); dirty = true; paintDirty(); }
+const paintDirty = () => { $('saveBar').hidden = !dirty; };
+async function postData(quiet) {
+  try {
+    const r = await fetch('/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(D) });
+    if (r.status === 401) { api('/api/status').catch(() => {}); return false; }
+    if (!r.ok) throw 0;
+    dirty = false; paintDirty(); if (!quiet) toast('✓ حُفظ، يظهر على الشاشة خلال ثوانٍ');
+    return true;
+  } catch { toast('لم يُحفظ: تأكد أن السيرفر يعمل', true); return false; }
 }
+$('sbSave').onclick = async () => { $('sbSave').disabled = true; await postData(); $('sbSave').disabled = false; };
+$('sbUndo').onclick = async () => { if (await ask('تراجع عن التعديلات؟', 'ترجع كل الحقول إلى آخر نسخة محفوظة.', { ok: 'تراجع', danger: true })) { dirty = false; paintDirty(); loadData(); } };
+window.addEventListener('beforeunload', e => { if (dirty || meDirty()) { e.preventDefault(); e.returnValue = ''; } });
 async function loadData() {
   let saved = {};
-  try { const r = await fetch('/data'); if (r.status === 401) return api('/api/status'); saved = await r.json(); } catch { toast('تعذّر تحميل بيانات الشاشة', true); }
+  try { const r = await fetch('/data'); if (r.status === 401) return api('/api/status'); saved = await r.json(); dataLoaded = true; } catch { toast('تعذّر تحميل بيانات الشاشة', true); }
   D = { ...defaults(), ...saved };
   for (const k of ['msgs', 'list', 'logos', 'members']) if (!Array.isArray(D[k])) D[k] = [];
   document.querySelectorAll('[data-k]').forEach(e => { e.value = D[e.dataset.k] ?? ''; });
@@ -266,30 +271,127 @@ function renderMembers() {
     if (q && !`${m.n} ${m.en || ''} ${m.r || ''}`.toLowerCase().includes(q)) return;
     if (cat !== '' && String(m.c) !== cat) return;
     if (mFilter === 'hired' && !m.h || mFilter === 'left' && (m.h || m.off) || mFilter === 'off' && !m.off) return;
-    const tr = document.createElement('tr'); tr.className = (m.h ? 'hired ' : '') + (m.off ? 'off' : '');
+    const tr = document.createElement('tr'); tr.className = 'clickable ' + (m.h ? 'hired ' : '') + (m.off ? 'off' : '');
+    tr.onclick = e => { if (!e.target.closest('a')) openMember(i); };
     const td = () => tr.insertCell();
     td().append(mk('span', 'num', i + 1));
-    const p = mk('div', 'person'), av = mk('span', 'av');
-    if (/^https:\/\//.test(m.img || '')) av.style.backgroundImage = `url(${JSON.stringify(m.img)})`; else av.textContent = (m.n || '?').trim().charAt(0);
-    const inp = (f, ltr) => { const x = mk('input', 'cell'); x.value = m[f] || ''; if (ltr) x.dir = 'ltr'; x.onchange = () => { m[f] = x.value.trim(); save(); }; return x; };
-    p.append(av, inp('n')); td().append(p);
-    td().append(inp('en', true)); td().append(inp('r'));
-    const sel = mk('select', 'cell'); CATS.forEach((c, j) => sel.add(new Option(c, j, false, j === m.c)));
-    sel.onchange = () => { m.c = +sel.value; save(); drawMembers(); }; td().append(sel);
-    const sw = (f, inv) => { const l = mk('label', 'switch'), x = mk('input'); x.type = 'checkbox'; x.checked = inv ? !m[f] : !!m[f];
-      x.onchange = () => { m[f] = inv ? !x.checked : x.checked; save(); renderData(); }; l.append(x); return l; };
-    td().append(sw('h')); td().append(sw('off', true));
-    const lt = td(); if (/^https:\/\//.test(m.url || '')) { const a = mk('a', 'btn sm ghost'); a.href = m.url; a.target = '_blank'; a.rel = 'noopener'; a.innerHTML = icon('ext'); lt.append(a); }
+    const p = mk('div', 'person'), av = mk('span', 'av'), nm = mk('div', 'pn');
+    paintAv(av, memberImg(m.img), m.n);
+    nm.append(mk('b', null, m.n || '—')); if (m.en) { const e = mk('small', null, m.en); e.dir = 'ltr'; nm.append(e); }
+    p.append(av, nm); td().append(p);
+    td().append(mk('span', null, m.r || '—'));
+    td().append(mk('span', null, CATS[m.c] || '—'));
+    const st = td(); st.append(mk('span', 'pill ' + (m.h ? 'ok' : ''), m.h ? 'تم توظيفه' : 'باقٍ')); if (m.off) st.append(' ', mk('span', 'pill', 'مخفي'));
+    const act = td(); act.className = 'acts';
+    if (/^https:\/\//.test(m.url || '')) { const a = mk('a', 'btn sm ghost'); a.href = m.url; a.target = '_blank'; a.rel = 'noopener'; a.title = 'الملف الشخصي'; a.innerHTML = icon('ext'); act.append(a); }
+    const ed = mk('button', 'btn sm'); ed.type = 'button'; ed.innerHTML = icon('edit'); ed.append(' تعديل'); act.append(ed);
     tb.append(tr);
   });
-  if (!tb.children.length) { const r = tb.insertRow(), c = r.insertCell(); c.colSpan = 8; c.innerHTML = `<div class="empty">${icon('search')}لا يوجد أعضاء بهذا البحث</div>`; }
+  if (!tb.children.length) { const r = tb.insertRow(), c = r.insertCell(); c.colSpan = 6; c.innerHTML = `<div class="empty">${icon('search')}لا يوجد أعضاء بهذا البحث</div>`; }
 }
-$('mAdd').onclick = () => {
-  D.members.push({ n: 'عضو جديد', en: '', r: CATS[0], c: 0, h: false });
-  $('q').value = ''; mFilter = 'all'; document.querySelectorAll('#mFilter button').forEach(x => x.classList.toggle('on', x.dataset.f === 'all'));
-  save(); renderData();
-  const rows = $('members').rows, last = rows[rows.length - 1]; last.scrollIntoView({ block: 'center' }); last.querySelector('input').select();
+$('mAdd').onclick = () => openMember(-1);
+
+// ---- member editor: nothing is saved until «حفظ» ----
+// a photo is either an https link or a file we uploaded to the server's media folder (media/member-….jpg)
+const memberImg = src => /^https:\/\/\S+$/.test(src || '') || /^media\/member-[\w.-]+\.jpg$/.test(src || '') ? src : '';
+function paintAv(el, src, name) {
+  el.style.backgroundImage = src ? `url(${JSON.stringify(src)})` : '';
+  el.textContent = src ? '' : (name || '?').trim().charAt(0);
+}
+let meIdx = -1, meBlob = null, mePreview = null, meBusy = false;
+$('meC').innerHTML = CATS.map((c, i) => `<option value="${i}">${c}</option>`).join('');
+const meErr = t => { $('meErr').textContent = t || ''; };
+function meShowImg() {
+  if (mePreview) { URL.revokeObjectURL(mePreview); mePreview = null; }
+  if (meBlob) mePreview = URL.createObjectURL(meBlob);
+  paintAv($('meAv'), mePreview || memberImg($('meImg').value.trim()), $('meN').value);
+}
+function openMember(i) {
+  meIdx = i; meBlob = null; meErr();
+  const m = i < 0 ? { n: '', en: '', r: '', c: 0, url: '', img: '', bio: '', h: false, off: false } : D.members[i];
+  $('meTitle').textContent = i < 0 ? 'عضو جديد' : 'تعديل ' + (m.n || 'عضو');
+  $('meN').value = m.n || ''; $('meEn').value = m.en || ''; $('meR').value = m.r || ''; $('meC').value = String(m.c || 0);
+  $('meUrl').value = m.url || ''; $('meImg').value = m.img || ''; $('meBio').value = m.bio || '';
+  $('meH').checked = !!m.h; $('meOn').checked = !m.off;
+  $('meDel').hidden = i < 0; $('meFile').value = '';
+  meShowImg();
+  $('mSheet').classList.add('on'); document.body.classList.add('sheet-open');
+  setTimeout(() => $('meN').focus(), 60);
+}
+async function closeMember(force) {
+  if (!force && meDirty() && !await ask('إغلاق بدون حفظ؟', 'التعديلات على هذا العضو لن تُحفظ.', { ok: 'إغلاق بدون حفظ', danger: true })) return;
+  $('mSheet').classList.remove('on'); document.body.classList.remove('sheet-open');
+  meBlob = null; meShowImg();
+}
+function meValues() {
+  return { n: $('meN').value.trim(), en: $('meEn').value.trim(), r: $('meR').value.trim(), c: +$('meC').value || 0, url: $('meUrl').value.trim(),
+    img: $('meImg').value.trim(), bio: $('meBio').value.trim(), h: $('meH').checked, off: !$('meOn').checked };
+}
+function meDirty() {
+  if (!$('mSheet').classList.contains('on')) return false;
+  if (meBlob) return true;
+  const v = meValues(), m = meIdx < 0 ? { c: 0, h: false, off: false } : D.members[meIdx];
+  return Object.keys(v).some(k => (typeof v[k] === 'string' ? (m[k] || '') : (k === 'c' ? +m[k] || 0 : !!m[k])) !== v[k]);
+}
+$('meN').oninput = () => { if (!memberImg($('meImg').value.trim()) && !meBlob) meShowImg(); };
+$('meImg').oninput = () => { meBlob = null; meShowImg(); };
+$('meNoImg').onclick = () => { meBlob = null; $('meImg').value = ''; $('meFile').value = ''; meShowImg(); };
+// the photo is cropped square and made small here, then uploaded only when «حفظ» is pressed
+$('meFile').onchange = async () => {
+  const f = $('meFile').files[0]; if (!f) return;
+  try {
+    const bmp = await createImageBitmap(f), s = Math.min(bmp.width, bmp.height), N = Math.min(480, s);
+    const c = Object.assign(document.createElement('canvas'), { width: N, height: N });
+    c.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, N, N);
+    meBlob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.88));
+    $('meImg').value = ''; meErr(); meShowImg();
+  } catch { meErr('تعذّرت قراءة الصورة. جرّب صورة JPG أو PNG'); }
 };
+async function uploadMemberPhoto(blob) {
+  const name = `member-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
+  const r = await fetch('/api/media?name=' + encodeURIComponent(name), { method: 'POST', headers: { 'X-Taqat': '1', 'Content-Type': 'image/jpeg' }, body: blob });
+  if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent('/admin#members'); throw new Error('انتهت الجلسة'); }
+  if (!r.ok) throw new Error('لم تُرفع الصورة: ' + ((await r.json().catch(() => ({}))).error || r.status));
+  return 'media/' + name;
+}
+$('mForm').onsubmit = async e => {
+  e.preventDefault(); if (meBusy) return;
+  const v = meValues();
+  if (!v.n) return meErr('اكتب اسم العضو بالعربي');
+  if (!v.r) return meErr('اكتب التخصص');
+  if (v.url && !/^https:\/\/\S+$/.test(v.url)) return meErr('رابط الملف الشخصي يجب أن يبدأ بـ https://');
+  if (v.img && !meBlob && !memberImg(v.img)) return meErr('رابط الصورة يجب أن يبدأ بـ https://');
+  meBusy = true; $('meSave').disabled = true; meErr();
+  try {
+    if (meBlob) v.img = await uploadMemberPhoto(meBlob);
+    if (!v.bio) delete v.bio;
+    const before = D.members.slice();
+    if (meIdx < 0) D.members.push(v); else D.members[meIdx] = { ...D.members[meIdx], ...v, ...(v.bio ? {} : { bio: undefined }) };
+    if (!await postData(true)) { D.members = before; return meErr('لم يُحفظ: تأكد أن السيرفر يعمل'); }
+    toast(meIdx < 0 ? 'أُضيف ' + v.n : 'حُفظ ' + v.n);
+    if (meIdx < 0) { $('q').value = ''; mFilter = 'all'; document.querySelectorAll('#mFilter button').forEach(x => x.classList.toggle('on', x.dataset.f === 'all')); }
+    renderData(); closeMember(true); cleanMemberPhotos();
+  } catch (err) { meErr(err.message); }
+  finally { meBusy = false; $('meSave').disabled = false; }
+};
+$('meDel').onclick = async () => {
+  const m = D.members[meIdx]; if (!m) return;
+  if (!await ask('حذف ' + m.n + '؟', 'يُحذف من القائمة ومن الشاشة، ومعه صورته إن كانت مرفوعة.', { ok: 'حذف العضو', danger: true })) return;
+  const before = D.members.slice(); D.members.splice(meIdx, 1);
+  if (!await postData(true)) { D.members = before; return meErr('لم يُحذف: تأكد أن السيرفر يعمل'); }
+  toast('حُذف ' + m.n); renderData(); closeMember(true); cleanMemberPhotos();
+};
+$('meClose').onclick = $('meCancel').onclick = () => closeMember();
+$('mSheet').addEventListener('mousedown', e => { if (e.target === $('mSheet')) closeMember(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('mSheet').classList.contains('on') && !$('modal').classList.contains('on')) closeMember(); });
+// uploaded photos that no member uses any more (replaced, removed, or a cancelled edit) are deleted after a save
+async function cleanMemberPhotos() {
+  if (!dataLoaded) return;   // never on a page that failed to load the members
+  try {
+    const used = new Set(D.members.map(m => (m.img || '').replace(/^media\//, '')));
+    for (const f of await api('/api/media')) if (/^member-/.test(f.name) && !used.has(f.name)) await api('/api/media?name=' + encodeURIComponent(f.name), { method: 'DELETE' });
+  } catch {}
+}
 
 // ---------------- playlist + media ----------------
 function renderPlaylist() {
@@ -311,6 +413,7 @@ $('plAdd').onclick = () => { const url = $('plUrl').value.trim(); if (!url) retu
 const fsize = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : (b / 1e6).toFixed(1) + ' MB';
 async function loadFiles() {
   let list; try { list = await api('/api/media'); } catch { return; }
+  list = list.filter(f => !/^member-/.test(f.name));   // members' photos live there too, managed from the members page
   const box = $('files'); box.replaceChildren();
   if (!list.length) { box.innerHTML = `<div class="empty" style="grid-column:1/-1">${icon('film')}لا توجد ملفات بعد</div>`; return; }
   for (const f of list) {
