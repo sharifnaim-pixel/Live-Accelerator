@@ -56,6 +56,7 @@ function supervise(name, cmd, args, opts = {}) {
       if (!p.stopped && (!p.shouldRun || p.shouldRun())) { p.restarts++; setTimeout(() => { if (!p.proc && !p.stopped) p.start(); }, 3000); }
     });
     log(name, 'started');
+    if (p.onStart) p.onStart(child);
     // A new send to YouTube usually means a new broadcast: look for it again instead of keeping the old chat
     if (name === 'ffmpeg' && typeof ytNewBroadcast === 'function') ytNewBroadcast();
     if (name === 'ffmpeg') event('live', p.restarts ? 'عاد الإرسال إلى المنصة' : 'بدأ الإرسال إلى المنصة');
@@ -65,6 +66,29 @@ function supervise(name, cmd, args, opts = {}) {
 }
 
 const taqat = supervise('taqat', 'node', () => ['server.js'], { cwd: '/app/taqat' });
+
+// The virtual 1920x1080 screen Chromium draws on and ffmpeg captures. Supervised here, not in entrypoint.sh:
+// on 2026-12-18 the kernel killed it at the container's memory limit and nothing started it again.
+const X_LOCK = '/tmp/.X99-lock', X_SOCK = '/tmp/.X11-unix/X99';
+const xvfb = supervise('xvfb', 'Xvfb', () => {
+  for (const f of [X_LOCK, X_SOCK]) try { fs.rmSync(f, { force: true }); } catch {}   // left behind when it was killed
+  return [':99', '-screen', '0', '1920x1080x24', '-nolisten', 'tcp', '-ac'];
+});
+const whenScreen = (fn, n = 0) => fs.existsSync(X_SOCK) || n >= 50 ? fn() : setTimeout(() => whenScreen(fn, n + 1), 100);
+xvfb.onStart = () => {
+  if (xvfb.restarts) event('warn', 'أعيد تشغيل الشاشة الافتراضية');
+  // Chromium cannot outlive its screen: start it (again) once the new screen is up. ffmpeg restarts on its own.
+  whenScreen(() => { if (chrome.proc) chrome.proc.kill('SIGKILL'); else if (!chrome.stopped) chrome.start(); });
+};
+
+// Xvfb's memory grows while Chromium runs (about 2 GB in two days). Past XVFB_MAX_MB, restart the screen and
+// Chromium together: a few seconds of frozen picture instead of the kernel killing it at the container's limit.
+const XVFB_MAX_MB = Math.max(300, +process.env.XVFB_MAX_MB || 3000);
+const rssMb = pid => { try { return +fs.readFileSync(`/proc/${pid}/status`, 'utf8').match(/^VmRSS:\s+(\d+)/m)[1] / 1024; } catch { return 0; } };
+setInterval(() => {
+  const mb = xvfb.proc ? rssMb(xvfb.proc.pid) : 0;
+  if (mb > XVFB_MAX_MB) { log('xvfb uses', Math.round(mb), 'MB, restarting the screen'); xvfb.proc.kill('SIGTERM'); }
+}, 60000).unref();
 
 const chrome = supervise('chromium', 'chromium', () => [
   '--no-sandbox', '--kiosk', '--start-fullscreen', '--window-position=0,0', '--window-size=1920,1080',
@@ -259,7 +283,7 @@ async function ytTick() {
 setTimeout(ytTick, 5000);
 
 taqat.start();
-setTimeout(() => chrome.start(), 1500);
+xvfb.start();   // Chromium starts once the screen is up (xvfb.onStart)
 setTimeout(() => { if (ffmpeg.shouldRun()) ffmpeg.start(); }, 8000);
 
 // ---------- http helpers ----------
