@@ -94,15 +94,20 @@ restrict,port-forwarding,permitopen="127.0.0.1:1935",command="/bin/false" ssh-ed
 - **ملف التجهيز (Windows):** زر «تحميل ملف التجهيز» في نفس القسم ينزّل `TAQAT-setup.cmd` معبّأً بعنوان السيرفر (`TUNNEL_HOST` في `.env`، أو عنوان اللوحة إن كان فارغاً) ورمز لمرة واحدة صالح 30 دقيقة. على الجهاز ينشئ المفتاح، ويرسل المفتاح العام وحده إلى `POST /api/devices/enroll` بالرمز (بلا دخول: الرمز هو الإثبات، ويُلغى بعد أول جهاز)، ويكتب نفق الكاميرا، ويثبّت OBS بـ winget إن لم يكن موجوداً ويضع فيه ملف TAQAT الشخصي والمشاهد (من `streaming-pc/obs`) مع كاميرا الجهاز وشاشته، ويضع اختصارين على سطح المكتب. الرموز في الذاكرة: إعادة تشغيل الحاوية تلغي ما لم يُستعمل.
 - السيرفر لا يقرأ `~/.ssh` لأحد. يُضبط sshd مرة واحدة لمستخدم النفق `stream` ليقرأ هذا الملف.
 
-**مرة واحدة على السيرفر** (استبدل `DEPLOY_USER` بالمستخدم الذي يشغّل البث، ومسار الريبو إن اختلف):
+**مرة واحدة على السيرفر:** `server-setup.sh` يفعلها تلقائياً. على سيرفر قائم، من الريبو وبمستخدم الإدارة (وليس root):
 
 ```bash
-sudo adduser --system --group --no-create-home --shell /usr/sbin/nologin stream
-sudo tee /etc/ssh/sshd_config.d/taqat-stream.conf >/dev/null <<'EOF'
+bash deploy/stream-tunnel-setup.sh           # آمن إعادة تشغيله
+bash deploy/stream-tunnel-setup.sh --check   # فحص فقط، بلا sudo
+```
+
+ينشئ مستخدم النظام `stream` إن لم يوجد (بلا home ولا shell)، ويجد مسار الريبو ومالك `deploy/data/stream_authorized_keys` وحده، ويتأكد أن المالك يقرأ الملف، ثم يكتب `/etc/ssh/sshd_config.d/taqat-stream.conf` بهذه الكتلة ويشغّل `sshd -t` ويعيد تحميل ssh. إن رفض sshd الكتلة يُرجع الإعداد السابق. سير Deploy يشغّل `--check` في كل نشر ويكتب تحذيراً إن غابت الكتلة أو كانت لمسار آخر.
+
+```
 Match User stream
     AuthorizedKeysFile none
-    AuthorizedKeysCommand /usr/bin/cat /home/DEPLOY_USER/taqat-live-stream/deploy/data/stream_authorized_keys
-    AuthorizedKeysCommandUser DEPLOY_USER
+    AuthorizedKeysCommand /usr/bin/cat <مسار الريبو>/deploy/data/stream_authorized_keys
+    AuthorizedKeysCommandUser <مالك الملف>
     PasswordAuthentication no
     KbdInteractiveAuthentication no
     AllowTcpForwarding local
@@ -111,8 +116,6 @@ Match User stream
     X11Forwarding no
     AllowAgentForwarding no
     ForceCommand /bin/false
-EOF
-sudo sshd -t && sudo systemctl reload ssh
 ```
 
 - **لماذا AuthorizedKeysCommand وليس AuthorizedKeysFile:** الملف يملكه مستخدم البث (الحاوية تكتب به)، وsshd في وضعه العادي (StrictModes) يرفض ملف مفاتيح لا يملكه `stream` أو root. الأمر يقرأ الملف كما هو باسم مالكه، وبلا مرور على مجلد home لـ `stream`.
