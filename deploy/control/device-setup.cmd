@@ -16,6 +16,40 @@ $Dir = Join-Path $env:USERPROFILE 'TAQAT-Stream'
 $Key = Join-Path $env:USERPROFILE '.ssh\taqat_stream'
 function Step($t) { Write-Host ''; Write-Host "== $t" -ForegroundColor Yellow }
 function Done($t) { Write-Host "   OK  $t" -ForegroundColor Green }
+# Desktop shortcuts through IShellLinkW: WScript.Shell cannot save to a folder with a non-English name (e.g. OneDrive\سطح المكتب)
+Add-Type @"
+using System; using System.Runtime.InteropServices; using System.Text;
+public static class TaqatLnk {
+  [ComImport, Guid("00021401-0000-0000-C000-000000000046")] class ShellLink {}
+  [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+  interface IShellLinkW {
+    void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder f, int c, IntPtr fd, int fl);
+    void GetIDList(out IntPtr p); void SetIDList(IntPtr p);
+    void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int c); void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string s);
+    void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int c); void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string s);
+    void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int c); void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string s);
+    void GetHotkey(out short h); void SetHotkey(short h); void GetShowCmd(out int c); void SetShowCmd(int c);
+    void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int c, out int i); void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string s, int i);
+    void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string s, int r); void Resolve(IntPtr h, int f); void SetPath([MarshalAs(UnmanagedType.LPWStr)] string f);
+  }
+  public static void Save(string lnk, string target, string args, string dir, string icon, string desc, int show) {
+    var l = (IShellLinkW)new ShellLink();
+    l.SetPath(target); l.SetArguments(args ?? ""); l.SetWorkingDirectory(dir ?? ""); l.SetDescription(desc ?? ""); l.SetShowCmd(show);
+    if (!String.IsNullOrEmpty(icon)) l.SetIconLocation(icon, 0);
+    ((System.Runtime.InteropServices.ComTypes.IPersistFile)l).Save(lnk, true);
+  }
+}
+"@
+# on the desktop; if that fails, next to the files in %USERPROFILE%\TAQAT-Stream (the setup goes on either way)
+function Shortcut($name, $target, $arguments, $icon, $desc, $show) {
+  $desk = [Environment]::GetFolderPath('Desktop')
+  foreach ($where in @($desk, $Dir)) {
+    if (-not $where) { continue }
+    try { [TaqatLnk]::Save((Join-Path $where "$name.lnk"), $target, $arguments, $Dir, $icon, $desc, $show); Done "shortcut: $name ($where)"; return }
+    catch { Write-Host "   could not save the shortcut in $where" -ForegroundColor DarkYellow }
+  }
+  Write-Host "   No shortcut for ${name}: run $target $arguments" -ForegroundColor Red
+}
 
 Write-Host "TAQAT camera setup for $Server" -ForegroundColor Cyan
 
@@ -78,10 +112,7 @@ goto loop
 "@
 $cmd = Join-Path $Dir 'camera-tunnel.cmd'
 [IO.File]::WriteAllText($cmd, ($tunnel -replace "`r?`n", "`r`n"), (New-Object Text.UTF8Encoding $false))
-$lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'TAQAT Camera Tunnel.lnk'
-$s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
-$s.TargetPath = $cmd; $s.WorkingDirectory = $Dir; $s.Description = "TAQAT camera tunnel to $Server"; $s.Save()
-Done "desktop shortcut: TAQAT Camera Tunnel"
+Shortcut 'TAQAT Camera Tunnel' $cmd '' '' "TAQAT camera tunnel to $Server" 1
 
 Step 'OBS'
 $ObsExe = Join-Path $env:ProgramFiles 'obs-studio\bin\64bit\obs64.exe'
@@ -168,11 +199,9 @@ $sf = Join-Path $Scenes 'TAQAT_Camera.json'
 if (Test-Path $sf) { Copy-Item $sf (Join-Path $Back ('TAQAT_Camera.before-setup-' + (Get-Date -Format yyyyMMdd-HHmmss) + '.json')) }
 [IO.File]::WriteAllText($sf, $sc, $utf8)
 if ($cam) { Done "scenes: camera = $cam, screen = main screen" } else { Done 'scenes written; no camera found: pick it later in the camera source Properties' }
-$s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'TAQAT OBS.lnk'))
-$s.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-$s.Arguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $Launcher + '"'
-$s.WorkingDirectory = $Dir; $s.IconLocation = "$ObsExe,0"; $s.WindowStyle = 7; $s.Description = 'OBS on the TAQAT profile'; $s.Save()
-Done 'desktop shortcut: TAQAT OBS'
+$PsExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$ObsArgs = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $Launcher + '"'
+Shortcut 'TAQAT OBS' $PsExe $ObsArgs $ObsExe 'OBS on the TAQAT profile' 7
 
 Write-Host ''
 Write-Host 'Ready. To stream:' -ForegroundColor Cyan
@@ -180,4 +209,4 @@ Write-Host '  1. Double-click "TAQAT Camera Tunnel" on the desktop and keep its 
 Write-Host '  2. Double-click "TAQAT OBS", then Start Streaming. Everything is already set.'
 Write-Host '     If the picture stutters (OBS shows dropped/skipped frames), lower it in OBS: Settings > Video > 30 FPS.'
 $go = Read-Host 'Open the tunnel and OBS now? (Y/n)'
-if ($go -notmatch '^[nN]') { Start-Process -FilePath $cmd -WorkingDirectory $Dir; Start-Process -FilePath $s.TargetPath -ArgumentList $s.Arguments -WindowStyle Hidden }
+if ($go -notmatch '^[nN]') { Start-Process -FilePath $cmd -WorkingDirectory $Dir; Start-Process -FilePath $PsExe -ArgumentList $ObsArgs -WindowStyle Hidden }
