@@ -12,6 +12,12 @@ mkdir -p data media
 PORT=$(grep -E '^DASHBOARD_PORT=' .env | tail -1 | cut -d= -f2 | tr -d '[:space:]"' || true)
 PORT=${PORT:-15177}
 
+# Camera tunnel: report (do not fail the deploy) when sshd is not set up for this checkout
+if ! TUNNEL=$(bash ./stream-tunnel-setup.sh --check 2>&1); then
+  echo "$TUNNEL"
+  echo "::warning title=Camera tunnel not set up::$(echo "$TUNNEL" | head -1). Hall devices cannot connect. Fix once on the server: bash deploy/stream-tunnel-setup.sh"
+fi
+
 echo "== Building and restarting (dashboard port $PORT)"
 nice -n 10 docker compose build taqat-stream
 docker compose up -d
