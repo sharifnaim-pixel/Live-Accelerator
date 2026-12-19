@@ -64,6 +64,9 @@ if [ ! -f .env ]; then
   echo "Created deploy/.env: set YT_CHANNEL in it."
 fi
 
+say "Camera tunnel: system user 'stream' and its sshd block"
+bash ./stream-tunnel-setup.sh
+
 say "Done"
 echo "Next (docs/DEPLOY.md):"
 echo "  1. Log out and back in (docker group), then: cd deploy && docker compose up -d --build"
