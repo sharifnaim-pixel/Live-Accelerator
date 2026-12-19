@@ -2,7 +2,7 @@
 // streams it with ffmpeg, and serves the control dashboard on :8080.
 // It only listens inside the container; Caddy in front adds HTTPS. The login is our own (auth.js).
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
-const auth = require('./auth'), devices = require('./devices'), talent = require('./talent'), talentSync = require('./talent-sync');
+const auth = require('./auth'), devices = require('./devices'), deviceSetup = require('./device-setup'), talent = require('./talent'), talentSync = require('./talent-sync');
 
 const UI = path.join(__dirname, 'ui');
 const DATA = '/app/data', MEDIA = '/app/taqat/media', CFG = path.join(DATA, 'stream.json');
@@ -414,6 +414,20 @@ http.createServer(async (req, res) => {
       if (r.status === 200) event('login', 'دخول إلى اللوحة باسم ' + r.body.user);
       return send(res, r.status, r.body);
     }
+    // a device registers itself with the one-time code of the setup file it was given (no login: the code is the proof)
+    if (p === '/api/devices/enroll' && req.method === 'POST') {
+      const b = await readJson(req).catch(() => ({}));   // never logged
+      if (!deviceSetup.valid(b.token)) return send(res, 403, { error: 'رمز ملف التجهيز غير صالح أو انتهت مدته (30 دقيقة). نزّل ملفاً جديداً من اللوحة' });
+      try {
+        const d = devices.add({ name: b.name, key: b.key });
+        deviceSetup.use(b.token);
+        log('stream device added by setup file', d.name, d.fingerprint); event('device', 'أُضيف جهاز بث بملف التجهيز: ' + d.name + ' (' + d.fingerprint.slice(0, 19) + '…)');
+        return send(res, 201, d);
+      } catch (e) {
+        if (e instanceof devices.KeyError) return send(res, 400, { error: e.message });
+        log('stream devices: cannot save', e.message); return send(res, 500, { error: 'تعذّر حفظ الجهاز على السيرفر' });
+      }
+    }
     if (p === '/favicon.svg' || p === '/favicon.ico') return send(res, 200, fs.readFileSync(path.join(UI, 'favicon.svg')), 'image/svg+xml');
     if (!auth.gate(req, res, p)) return;
     if (p === '/api/logout' && req.method === 'POST') { res.setHeader('Set-Cookie', auth.logout(req)); return send(res, 200, { ok: true }); }
@@ -442,6 +456,14 @@ http.createServer(async (req, res) => {
         if (e instanceof devices.KeyError) return send(res, 400, { error: e.message });
         log('stream devices: cannot save', e.message); return send(res, 500, { error: 'تعذّر حفظ الجهاز على السيرفر' });
       }
+    }
+    // the Windows setup file for a new device, filled in for this server with a fresh one-time code
+    if (p === '/api/devices/setup' && req.method === 'POST') {
+      const text = deviceSetup.build(req);
+      if (!text) return send(res, 400, { error: 'لا أعرف عنوان السيرفر: اضبط TUNNEL_HOST في ملف .env' });
+      event('device', 'نُزّل ملف تجهيز لجهاز بث (صالح 30 دقيقة)');
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="TAQAT-setup.cmd"', 'Cache-Control': 'no-store' });
+      return res.end(text);
     }
     const dm = p.match(/^\/api\/devices\/([\w-]{1,20})$/);
     if (dm && req.method === 'DELETE') {

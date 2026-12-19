@@ -481,6 +481,10 @@ html[dir=rtl] .toasts{transform:translateX(50%)}
 .dev-help .seg{margin:2px 0 14px}
 .dev-steps{margin:0;padding-inline-start:20px;display:grid;gap:14px;font-size:13.5px;line-height:1.7;color:var(--ink-2)}
 .dev-steps li::marker{color:var(--gold);font-weight:700}
+.dev-steps .dev-dl{display:flex;width:max-content;margin-top:10px}
+.dev-manual{margin-top:16px;font-size:13.5px;color:var(--ink-2)}
+.dev-manual summary{cursor:pointer;font-weight:600;color:var(--ink)}
+.dev-manual .dev-steps{margin-top:12px}
 .code{display:flex;align-items:flex-start;gap:8px;margin-top:6px;padding:8px 8px 8px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line);direction:ltr}
 .code code{flex:1;min-width:0;font:12.5px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
 .code .btn{flex:none}

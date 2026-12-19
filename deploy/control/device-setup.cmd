@@ -1,0 +1,163 @@
+<# : TAQAT - set up this Windows PC to send the camera to the stream server. Double-click it.
+@echo off
+chcp 65001 >nul
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$f = '%~f0'; iex ([IO.File]::ReadAllText($f, [Text.Encoding]::UTF8))"
+echo.
+pause
+exit /b
+#>
+# Made by the dashboard (الإعدادات والأمان > أجهزة البث) for one server, with a one-time code valid 30 minutes.
+# 1. creates this PC's SSH key (%USERPROFILE%\.ssh\taqat_stream) if there is none
+# 2. adds its PUBLIC key to the server with the one-time code (the private key never leaves this PC)
+# 3. writes %USERPROFILE%\TAQAT-Stream\camera-tunnel.cmd and a desktop shortcut "TAQAT Camera Tunnel"
+$ErrorActionPreference = 'Stop'
+$Origin = '__ORIGIN__'; $Server = '__HOST__'; $User = '__USER__'; $Token = '__TOKEN__'
+$Dir = Join-Path $env:USERPROFILE 'TAQAT-Stream'
+$Key = Join-Path $env:USERPROFILE '.ssh\taqat_stream'
+function Step($t) { Write-Host ''; Write-Host "== $t" -ForegroundColor Yellow }
+function Done($t) { Write-Host "   OK  $t" -ForegroundColor Green }
+
+Write-Host "TAQAT camera setup for $Server" -ForegroundColor Cyan
+
+Step 'SSH client'
+if (-not (Get-Command ssh -ErrorAction SilentlyContinue) -or -not (Get-Command ssh-keygen -ErrorAction SilentlyContinue)) {
+  Write-Host '   OpenSSH Client is missing. Install it: Settings > Apps > Optional features > Add > OpenSSH Client, then run this file again.' -ForegroundColor Red
+  exit 1
+}
+Done 'found'
+
+Step 'Key of this PC'
+New-Item -ItemType Directory -Force (Split-Path $Key) | Out-Null
+if (Test-Path $Key) { Done "already there: $Key" }
+else {
+  cmd /c ('ssh-keygen -q -t ed25519 -N "" -C "' + $env:COMPUTERNAME + ' taqat" -f "' + $Key + '"')
+  if (-not (Test-Path "$Key.pub")) { Write-Host '   Could not create the key.' -ForegroundColor Red; exit 1 }
+  Done "created: $Key"
+}
+$Pub = (Get-Content "$Key.pub" -Raw).Trim()
+
+Step 'Add this PC to the server'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$body = [Text.Encoding]::UTF8.GetBytes((@{ token = $Token; name = $env:COMPUTERNAME; key = $Pub } | ConvertTo-Json -Compress))
+try {
+  $r = Invoke-RestMethod -Method Post -Uri "$Origin/api/devices/enroll" -Headers @{ 'X-Taqat' = '1' } -ContentType 'application/json; charset=utf-8' -Body $body
+  Done ("added as: " + $r.name)
+} catch {
+  $why = $_.ErrorDetails.Message; try { $why = ($why | ConvertFrom-Json).error } catch {}
+  if (-not $why) { $why = $_.Exception.Message }
+  if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 403) { $why = 'this file was already used or is older than 30 minutes: download a new one from the dashboard' }
+  Set-Clipboard -Value $Pub
+  Write-Host "   Not added automatically: $why" -ForegroundColor Red
+  Write-Host '   The public key is now copied: paste it in the dashboard (Settings > streaming devices) and press add.' -ForegroundColor Red
+}
+
+Step 'Camera tunnel'
+New-Item -ItemType Directory -Force $Dir | Out-Null
+$tunnel = @"
+@echo off
+chcp 65001 >nul
+title TAQAT - camera tunnel to $Server
+rem Keeps an SSH tunnel to the stream server so OBS can send the camera. Made by the TAQAT setup file.
+echo ==================================================
+echo  TAQAT camera tunnel to $Server
+echo  Keep this window open while OBS sends the camera.
+echo  OBS: server rtmp://127.0.0.1:19350/  key: cam
+echo  First time only: type yes to accept the server.
+echo ==================================================
+:loop
+echo [%time%] connecting...
+ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -i "%USERPROFILE%\.ssh\taqat_stream" -L 19350:127.0.0.1:1935 $User@$Server
+echo [%time%] tunnel dropped, reconnecting in 3 seconds...
+timeout /t 3 /nobreak >nul
+goto loop
+"@
+$cmd = Join-Path $Dir 'camera-tunnel.cmd'
+[IO.File]::WriteAllText($cmd, ($tunnel -replace "`r?`n", "`r`n"), (New-Object Text.UTF8Encoding $false))
+$lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'TAQAT Camera Tunnel.lnk'
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+$s.TargetPath = $cmd; $s.WorkingDirectory = $Dir; $s.Description = "TAQAT camera tunnel to $Server"; $s.Save()
+Done "desktop shortcut: TAQAT Camera Tunnel"
+
+Step 'OBS'
+$ObsExe = Join-Path $env:ProgramFiles 'obs-studio\bin\64bit\obs64.exe'
+if (-not (Test-Path $ObsExe)) {
+  if (Get-Command winget -ErrorAction SilentlyContinue) {
+    $ans = Read-Host '   OBS Studio is not installed. Install it now with winget (from the official winget source)? (Y/n)'
+    if ($ans -notmatch '^[nN]') { winget install --id OBSProject.OBSStudio -e --source winget --accept-package-agreements --accept-source-agreements }
+  }
+  if (-not (Test-Path $ObsExe)) { Write-Host '   Install OBS Studio from obsproject.com, then run this file again (it is valid 30 minutes; after that download a new one).' -ForegroundColor Red; exit 1 }
+}
+while (Get-Process obs64 -ErrorAction SilentlyContinue) { Read-Host '   OBS is open: close it (it rewrites its settings when it exits), then press Enter' | Out-Null }
+$Obs = Join-Path $env:APPDATA 'obs-studio'
+$Prof = Join-Path $Obs 'basic\profiles\TAQAT_Camera'; $Scenes = Join-Path $Obs 'basic\scenes'; $Back = Join-Path $Obs 'basic\scenes-backup'
+New-Item -ItemType Directory -Force $Prof, $Scenes, $Back | Out-Null
+$utf8 = New-Object Text.UTF8Encoding $false
+function Put($file, $b64) { [IO.File]::WriteAllBytes($file, [Convert]::FromBase64String($b64)) }
+# profile: 720p30, x264 CBR 2500, reconnect, and the stream goes to the tunnel: rtmp://127.0.0.1:19350/ key cam
+Put (Join-Path $Prof 'basic.ini') '__OBS_BASIC__'
+Put (Join-Path $Prof 'service.json') '__OBS_SERVICE__'
+Put (Join-Path $Prof 'streamEncoder.json') '__OBS_ENCODER__'
+Done 'profile "TAQAT Camera" (server rtmp://127.0.0.1:19350/, key cam)'
+# scenes: this PC's first camera and its main screen (OBS finds the screen by its id, read by primary-monitor below)
+$Launcher = Join-Path $Dir 'start-obs.ps1'
+$launch = @'
+# Opens OBS on the TAQAT profile and scenes. First points «التقاط الشاشة» at this PC's main screen:
+# its Windows id can change between starts, and OBS then shows nothing in the screen scenes.
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public class TaqatMon {
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public struct DD { public int cb;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Name;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string Str;
+    public int Flags;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string Id;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string Key; }
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool EnumDisplayDevices(string dev, uint i, ref DD d, uint f);
+  public static string Primary() {
+    for (uint a = 0; ; a++) { var d = new DD(); d.cb = Marshal.SizeOf(d);
+      if (!EnumDisplayDevices(null, a, ref d, 0)) return "";
+      if ((d.Flags & 4) == 0) continue;
+      var m = new DD(); m.cb = Marshal.SizeOf(m);
+      if (EnumDisplayDevices(d.Name, 0, ref m, 1)) return m.Id; return ""; } } }
+"@
+$exe = Join-Path $env:ProgramFiles 'obs-studio\bin\64bit\obs64.exe'
+$file = Join-Path $env:APPDATA 'obs-studio\basic\scenes\TAQAT_Camera.json'
+if (-not (Get-Process obs64 -ErrorAction SilentlyContinue) -and (Test-Path $file)) {
+  $id = [TaqatMon]::Primary()
+  if ($id) {
+    $utf8 = New-Object Text.UTF8Encoding $false
+    $t = [IO.File]::ReadAllText($file, $utf8)
+    $new = [regex]::Replace($t, '"monitor_id"\s*:\s*"[^"]*"', { param($m) '"monitor_id": "' + $id.Replace('\', '\\') + '"' })
+    if ($new -ne $t) { [IO.File]::WriteAllText($file, $new, $utf8) }
+  }
+}
+Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList '--profile "TAQAT Camera" --collection "TAQAT Camera"'
+'@
+[IO.File]::WriteAllText($Launcher, $launch, (New-Object Text.UTF8Encoding $true))
+. ([ScriptBlock]::Create([regex]::Match($launch, '(?s)Add-Type @".*?\n"@').Value))   # loads TaqatMon here too
+# a fresh OBS asks to run its auto-configuration wizard: these settings make it unnecessary
+if (-not (Test-Path (Join-Path $Obs 'user.ini')) -and -not (Test-Path (Join-Path $Obs 'global.ini'))) {
+  foreach ($ini in 'user.ini', 'global.ini') { [IO.File]::WriteAllText((Join-Path $Obs $ini), "[General]`r`nFirstRun=true`r`n", $utf8) }
+}
+$cam = Get-PnpDevice -Class Camera, Image -Status OK -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FriendlyName
+$mon = [TaqatMon]::Primary()
+$sc = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__OBS_SCENES__'))
+$js = { param($s) $s.Replace('\', '\\').Replace('"', '\"') }
+$sc = [regex]::Replace($sc, '"method"\s*:\s*0\s*,\s*"monitor"\s*:\s*0', ('"method": 1, "monitor_id": "' + (& $js $mon) + '"'))
+if ($cam) { $sc = $sc.Replace('"video_device_id": ""', '"video_device_id": "' + (& $js $cam) + ':"') }
+$sf = Join-Path $Scenes 'TAQAT_Camera.json'
+if (Test-Path $sf) { Copy-Item $sf (Join-Path $Back ('TAQAT_Camera.before-setup-' + (Get-Date -Format yyyyMMdd-HHmmss) + '.json')) }
+[IO.File]::WriteAllText($sf, $sc, $utf8)
+if ($cam) { Done "scenes: camera = $cam, screen = main screen" } else { Done 'scenes written; no camera found: pick it later in the camera source Properties' }
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'TAQAT OBS.lnk'))
+$s.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$s.Arguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $Launcher + '"'
+$s.WorkingDirectory = $Dir; $s.IconLocation = "$ObsExe,0"; $s.WindowStyle = 7; $s.Description = 'OBS on the TAQAT profile'; $s.Save()
+Done 'desktop shortcut: TAQAT OBS'
+
+Write-Host ''
+Write-Host 'Ready. To stream:' -ForegroundColor Cyan
+Write-Host '  1. Double-click "TAQAT Camera Tunnel" on the desktop and keep its window open (first time: type yes).'
+Write-Host '  2. Double-click "TAQAT OBS", then Start Streaming. Everything is already set.'
+$go = Read-Host 'Open the tunnel and OBS now? (Y/n)'
+if ($go -notmatch '^[nN]') { Start-Process -FilePath $cmd -WorkingDirectory $Dir; Start-Process -FilePath $s.TargetPath -ArgumentList $s.Arguments -WindowStyle Hidden }

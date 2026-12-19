@@ -33,6 +33,8 @@ COPY server.js viewer.html viewer.js admin.html /app/taqat/
 COPY assets/ /app/taqat/assets/
 COPY data.json /app/control/seed-data.json
 COPY deploy/control/ /app/control/
+COPY streaming-pc/obs/profile-TAQAT_Camera/ /app/control/obs/profile-TAQAT_Camera/
+COPY streaming-pc/obs/scenes/ /app/control/obs/scenes/
 # server.js keeps its data in data.json next to itself: point that at the persistent volume
 RUN ln -sf /app/data/data.json /app/taqat/data.json \
  && mkdir -p /app/data /app/taqat/media /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix \

@@ -596,9 +596,16 @@ function devSteps(os) {
     box.append(c, b); return box;
   };
   const words = text => { const sp = mk('span'); text.split(/`([^`]+)`/).forEach((part, i) => { if (i % 2 === 0) sp.append(part); else { const b = mk('bdi', 'kbd', part); b.dir = 'ltr'; sp.append(b); } }); return sp; };
-  const step = (text, ...codes) => { const li = mk('li'); li.append(words(text), ...codes.map(code)); ol.append(li); };
+  const step = (text, ...codes) => { const li = mk('li'); li.append(words(text), ...codes.map(c => typeof c === 'string' ? code(c) : c)); ol.append(li); };
+  const dl = mk('button', 'btn gold sm dev-dl'); dl.type = 'button'; dl.innerHTML = icon('download'); dl.append(' تحميل ملف التجهيز');
+  dl.onclick = downloadSetup;
   const S = {
     win: [
+      ['حمّل ملف التجهيز وافتحه بنقرتين على الجهاز الذي سيبث. يُنشئ مفتاح الجهاز ويضيفه هنا وحده، ويثبّت OBS إن لم يكن موجوداً ويضبطه كاملاً على منفذ TAQAT (الكاميرا والشاشة والدقة)، ويضع اختصارين على سطح المكتب. صالح 30 دقيقة ولجهاز واحد.', dl],
+      ['شغّل `TAQAT Camera Tunnel` واترك نافذته مفتوحة. أول مرة اكتب `yes` لقبول بصمة السيرفر.'],
+      ['شغّل `TAQAT OBS` واضغط `Start Streaming`. كل الإعدادات جاهزة.']
+    ],
+    winManual: [
       ['افتح `PowerShell` وأنشئ المفتاح. اضغط `Enter` عند سؤال كلمة السر مرتين: النفق يعمل وحده بلا كلمة سر.', 'ssh-keygen -t ed25519 -f "$env:USERPROFILE\\.ssh\\taqat_stream"'],
       ['انسخ المفتاح العام، ثم الصقه في الخانة هنا واضغط «إضافة الجهاز».', 'Get-Content "$env:USERPROFILE\\.ssh\\taqat_stream.pub" | Set-Clipboard'],
       ['في مجلد `streaming-pc` انسخ `tunnel-config.example.cmd` باسم `tunnel-config.cmd` وضع فيه هذين السطرين، ثم شغّل `camera-tunnel.cmd`. أول مرة اكتب `yes` لقبول بصمة السيرفر.', `set TAQAT_SERVER=${host}\r\nset TAQAT_SSH_OPTS=-i "%USERPROFILE%\\.ssh\\taqat_stream"`],
@@ -618,6 +625,24 @@ function devSteps(os) {
     ]
   };
   for (const [text, ...c] of S[os]) step(text, ...c);
+  if (os === 'win') {   // the same by hand, for a PC that cannot run the file
+    const more = mk('details', 'dev-manual'), sum = mk('summary', null, 'بدون الملف: التجهيز يدوياً'), inner = mk('ol', 'dev-steps');
+    more.append(sum, inner); ol.after(more);
+    for (const [text, ...c] of S.winManual) { const li = mk('li'); li.append(words(text), ...c.map(code)); inner.append(li); }
+  } else document.querySelectorAll('.dev-manual').forEach(d => d.remove());
+}
+// downloads TAQAT-setup.cmd (fresh one-time code), then watches the list for the device to appear
+async function downloadSetup() {
+  try {
+    const r = await fetch('/api/devices/setup', { method: 'POST', headers: { 'X-Taqat': '1' } });
+    if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent('/admin' + location.hash); return; }
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'خطأ ' + r.status);
+    const a = mk('a'); a.href = URL.createObjectURL(await r.blob()); a.download = 'TAQAT-setup.cmd';
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    toast('نزل الملف. افتحه على الجهاز خلال 30 دقيقة');
+    let n = 0; clearInterval(downloadSetup.t);
+    downloadSetup.t = setInterval(() => { if (++n > 36 || page !== 'settings') clearInterval(downloadSetup.t); else loadDevices(); }, 5000);
+  } catch (e) { fail(e); }
 }
 document.querySelectorAll('#devOs button').forEach(b => { b.onclick = () => devSteps(b.dataset.os); });
 devSteps(/Mac/i.test(navigator.platform) ? 'mac' : /Linux|X11/i.test(navigator.platform) && !/Android/i.test(navigator.userAgent) ? 'linux' : 'win');
