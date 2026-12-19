@@ -25,7 +25,7 @@ echo  Close this window to stop.
 echo ==================================================
 :loop
 echo [%time%] connecting...
-ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=15 %TAQAT_SSH_OPTS% -L %TAQAT_LOCAL_PORT%:127.0.0.1:1935 %TAQAT_SERVER%
+ssh -N -o ExitOnForwardFailure=yes -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=15 %TAQAT_SSH_OPTS% -L %TAQAT_LOCAL_PORT%:127.0.0.1:1935 %TAQAT_SERVER%
 echo [%time%] tunnel dropped, reconnecting in 3 seconds...
 timeout /t 3 /nobreak >nul
 goto loop

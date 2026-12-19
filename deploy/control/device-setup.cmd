@@ -105,8 +105,9 @@ echo  First time only: type yes to accept the server.
 echo ==================================================
 :loop
 echo [%time%] connecting...
-ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -i "%USERPROFILE%\.ssh\taqat_stream" -L 19350:127.0.0.1:1935 $User@$Server
+ssh -N -o ExitOnForwardFailure=yes -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -i "%USERPROFILE%\.ssh\taqat_stream" -L 19350:127.0.0.1:1935 $User@$Server
 echo [%time%] tunnel dropped, reconnecting in 3 seconds...
+echo   "Permission denied (publickey)" = the server does not accept this PC yet: check it is in the dashboard devices list, and the server SSH setup (docs/DEPLOY.md).
 timeout /t 3 /nobreak >nul
 goto loop
 "@
