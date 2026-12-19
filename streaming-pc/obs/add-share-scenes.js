@@ -19,7 +19,15 @@ const activeFile = () => {
   return path.join(scenesDir, 'TAQAT_Camera.json');
 };
 const file = process.argv[2] || activeFile();
-const W = 1280, H = 720;   // the TAQAT Camera profile's canvas (streaming-pc/obs/profile-TAQAT_Camera)
+// the canvas of the TAQAT Camera profile on this PC (1920x1080 in streaming-pc/obs/profile-TAQAT_Camera; older setups 1280x720)
+const [W, H] = (() => {
+  try {
+    const ini = fs.readFileSync(path.join(path.dirname(file), '..', 'profiles', 'TAQAT_Camera', 'basic.ini'), 'utf8');
+    const w = +(ini.match(/^BaseCX=(\d+)/m) || [])[1], h = +(ini.match(/^BaseCY=(\d+)/m) || [])[1];
+    if (w && h) return [w, h];
+  } catch {}
+  return [1920, 1080];
+})();
 
 if (!process.argv[2] && process.platform === 'win32') {
   const running = require('child_process').execSync('tasklist /FI "IMAGENAME eq obs64.exe" /NH').toString().includes('obs64.exe');
@@ -71,7 +79,7 @@ const scene = (name, items) => {
   return true;
 };
 // A scene's sound sources are heard only while that scene is on air, so the PC's sound is off in the camera scenes.
-const PW = 320, PH = 180, M = 20;
+const PW = Math.round(W / 4), PH = Math.round(H / 4), M = Math.round(W / 64);
 const added = [
   scene('شاشة اللابتوب', [item(bg, 1, 0, 0, W, H), item(screen, 2, 0, 0, W, H), item(sound, 3, 0, 0, W, H)]) && 'شاشة اللابتوب',
   scene('الشاشة + الكاميرا', [item(bg, 1, 0, 0, W, H), item(screen, 2, 0, 0, W, H), item(camera, 3, W - PW - M, H - PH - M, PW, PH), item(sound, 4, 0, 0, W, H)]) && 'الشاشة + الكاميرا'

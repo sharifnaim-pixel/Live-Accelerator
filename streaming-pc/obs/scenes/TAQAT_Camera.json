@@ -165,9 +165,9 @@
             "versioned_id": "dshow_input",
             "settings": {
                 "video_device_id": "",
-                "resolution": "1280x720",
+                "resolution": "1920x1080",
                 "deactivate_when_not_showing": false,
-                "frame_interval": 333333,
+                "frame_interval": 0,
                 "res_type": 1,
                 "video_format": 0,
                 "active": true
@@ -214,8 +214,8 @@
                         "locked": false,
                         "rot": 0,
                         "scale_ref": {
-                            "x": 1280,
-                            "y": 720
+                            "x": 1920,
+                            "y": 1080
                         },
                         "align": 5,
                         "bounds_type": 2,
@@ -228,8 +228,8 @@
                         "id": 1,
                         "group_item_backup": false,
                         "pos": {
-                            "x": -15,
-                            "y": -58
+                            "x": 0,
+                            "y": 0
                         },
                         "pos_rel": {
                             "x": -1.8194444179534912,
@@ -244,8 +244,8 @@
                             "y": 1
                         },
                         "bounds": {
-                            "x": 1280,
-                            "y": 720
+                            "x": 1920,
+                            "y": 1080
                         },
                         "bounds_rel": {
                             "x": 3.555555582046509,
@@ -295,8 +295,8 @@
             "versioned_id": "color_source_v3",
             "settings": {
                 "color": 4281341450,
-                "width": 1280,
-                "height": 720
+                "width": 1920,
+                "height": 1080
             },
             "mixers": 255,
             "sync": 0,
@@ -386,8 +386,8 @@
                         "locked": false,
                         "rot": 0,
                         "scale_ref": {
-                            "x": 1280,
-                            "y": 720
+                            "x": 1920,
+                            "y": 1080
                         },
                         "align": 5,
                         "bounds_type": 2,
@@ -408,8 +408,8 @@
                             "y": 1
                         },
                         "bounds": {
-                            "x": 1280,
-                            "y": 720
+                            "x": 1920,
+                            "y": 1080
                         },
                         "scale_filter": "disable",
                         "blend_method": "default",
@@ -429,8 +429,8 @@
                         "locked": false,
                         "rot": 0,
                         "scale_ref": {
-                            "x": 1280,
-                            "y": 720
+                            "x": 1920,
+                            "y": 1080
                         },
                         "align": 5,
                         "bounds_type": 2,
@@ -451,8 +451,8 @@
                             "y": 1
                         },
                         "bounds": {
-                            "x": 1280,
-                            "y": 720
+                            "x": 1920,
+                            "y": 1080
                         },
                         "scale_filter": "disable",
                         "blend_method": "default",
@@ -472,8 +472,8 @@
                         "locked": false,
                         "rot": 0,
                         "scale_ref": {
-                            "x": 1280,
-                            "y": 720
+                            "x": 1920,
+                            "y": 1080
                         },
                         "align": 5,
                         "bounds_type": 2,
@@ -494,8 +494,8 @@
                             "y": 1
                         },
                         "bounds": {
-                            "x": 1280,
-                            "y": 720
+                            "x": 1920,
+                            "y": 1080
                         },
                         "scale_filter": "disable",
                         "blend_method": "default",
@@ -544,8 +544,8 @@
                         "locked": false,
                         "rot": 0,
                         "scale_ref": {
-                            "x": 1280,
-                            "y": 720
+                            "x": 1920,
+                            "y": 1080
                         },
                         "align": 5,
                         "bounds_type": 2,
@@ -566,8 +566,8 @@
                             "y": 1
                         },
                         "bounds": {
-                            "x": 1280,
-                            "y": 720
+                            "x": 1920,
+                            "y": 1080
                         },
                         "scale_filter": "disable",
                         "blend_method": "default",
@@ -587,8 +587,8 @@
                         "locked": false,
                         "rot": 0,
                         "scale_ref": {
-                            "x": 1280,
-                            "y": 720
+                            "x": 1920,
+                            "y": 1080
                         },
                         "align": 5,
                         "bounds_type": 2,
@@ -609,8 +609,8 @@
                             "y": 1
                         },
                         "bounds": {
-                            "x": 1280,
-                            "y": 720
+                            "x": 1920,
+                            "y": 1080
                         },
                         "scale_filter": "disable",
                         "blend_method": "default",
@@ -630,8 +630,8 @@
                         "locked": false,
                         "rot": 0,
                         "scale_ref": {
-                            "x": 1280,
-                            "y": 720
+                            "x": 1920,
+                            "y": 1080
                         },
                         "align": 5,
                         "bounds_type": 2,
@@ -644,16 +644,16 @@
                         "id": 3,
                         "group_item_backup": false,
                         "pos": {
-                            "x": 940,
-                            "y": 520
+                            "x": 1410,
+                            "y": 780
                         },
                         "scale": {
                             "x": 1,
                             "y": 1
                         },
                         "bounds": {
-                            "x": 320,
-                            "y": 180
+                            "x": 480,
+                            "y": 270
                         },
                         "scale_filter": "disable",
                         "blend_method": "default",
@@ -673,8 +673,8 @@
                         "locked": false,
                         "rot": 0,
                         "scale_ref": {
-                            "x": 1280,
-                            "y": 720
+                            "x": 1920,
+                            "y": 1080
                         },
                         "align": 5,
                         "bounds_type": 2,
@@ -695,8 +695,8 @@
                             "y": 1
                         },
                         "bounds": {
-                            "x": 1280,
-                            "y": 720
+                            "x": 1920,
+                            "y": 1080
                         },
                         "scale_filter": "disable",
                         "blend_method": "default",
@@ -807,8 +807,8 @@
         }
     },
     "resolution": {
-        "x": 1280,
-        "y": 720
+        "x": 1920,
+        "y": 1080
     },
     "version": 2
 }

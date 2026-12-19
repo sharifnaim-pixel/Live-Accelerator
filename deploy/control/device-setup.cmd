@@ -43,12 +43,17 @@ try {
   $r = Invoke-RestMethod -Method Post -Uri "$Origin/api/devices/enroll" -Headers @{ 'X-Taqat' = '1' } -ContentType 'application/json; charset=utf-8' -Body $body
   Done ("added as: " + $r.name)
 } catch {
-  $why = $_.ErrorDetails.Message; try { $why = ($why | ConvertFrom-Json).error } catch {}
+  $why = $_.ErrorDetails.Message
+  if (-not $why -and $_.Exception.Response) { try { $why = (New-Object IO.StreamReader($_.Exception.Response.GetResponseStream(), [Text.Encoding]::UTF8)).ReadToEnd() } catch {} }
+  try { $why = ($why | ConvertFrom-Json).error } catch {}
   if (-not $why) { $why = $_.Exception.Message }
   if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 403) { $why = 'this file was already used or is older than 30 minutes: download a new one from the dashboard' }
-  Set-Clipboard -Value $Pub
-  Write-Host "   Not added automatically: $why" -ForegroundColor Red
-  Write-Host '   The public key is now copied: paste it in the dashboard (Settings > streaming devices) and press add.' -ForegroundColor Red
+  if ($why -match 'مضاف من قبل') { Done 'this PC is already on the server' }
+  else {
+    Set-Clipboard -Value $Pub
+    Write-Host "   Not added automatically: $why" -ForegroundColor Red
+    Write-Host '   The public key is now copied: paste it in the dashboard (Settings > streaming devices) and press add.' -ForegroundColor Red
+  }
 }
 
 Step 'Camera tunnel'
@@ -97,7 +102,19 @@ function Put($file, $b64) { [IO.File]::WriteAllBytes($file, [Convert]::FromBase6
 Put (Join-Path $Prof 'basic.ini') '__OBS_BASIC__'
 Put (Join-Path $Prof 'service.json') '__OBS_SERVICE__'
 Put (Join-Path $Prof 'streamEncoder.json') '__OBS_ENCODER__'
-Done 'profile "TAQAT Camera" (server rtmp://127.0.0.1:19350/, key cam)'
+# 1080p60 is too heavy for most CPUs: use the graphics card's encoder when there is one (no B-frames: the server plays it over WebRTC)
+$gpu = (Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object Name) -join ' '
+$obsMajor = (Get-Item $ObsExe).VersionInfo.FileMajorPart
+$enc = $null
+if ($gpu -match 'NVIDIA') { $enc = @{ id = $(if ($obsMajor -ge 31) { 'obs_nvenc_h264_tex' } else { 'jim_nvenc' }); name = 'NVIDIA NVENC'; s = '{ "rate_control": "CBR", "bitrate": 6000, "keyint_sec": 1, "preset2": "p4", "tune": "ll", "multipass": "disabled", "profile": "high", "bf": 0 }' } }
+elseif ($gpu -match 'Intel') { $enc = @{ id = 'obs_qsv11_v2'; name = 'Intel Quick Sync'; s = '{ "rate_control": "CBR", "bitrate": 6000, "keyint_sec": 1, "target_usage": "TU4", "profile": "high", "bframes": 0, "latency": "ultra-low" }' } }
+elseif ($gpu -match 'AMD|Radeon') { $enc = @{ id = 'h264_texture_amf'; name = 'AMD AMF'; s = '{ "rate_control": "CBR", "bitrate": 6000, "keyint_sec": 1, "preset": "speed", "profile": "high", "bf": 0 }' } }
+if ($enc) {
+  $ini = Join-Path $Prof 'basic.ini'
+  [IO.File]::WriteAllText($ini, ([IO.File]::ReadAllText($ini) -replace '(?m)^Encoder=obs_x264', ('Encoder=' + $enc.id)), $utf8)
+  [IO.File]::WriteAllText((Join-Path $Prof 'streamEncoder.json'), $enc.s, $utf8)
+} else { $enc = @{ name = 'x264 (CPU)' } }
+Done ('profile "TAQAT Camera": 1080p 60fps, 6000 kbps, ' + $enc.name + ', to rtmp://127.0.0.1:19350/ key cam')
 # scenes: this PC's first camera and its main screen (OBS finds the screen by its id, read by primary-monitor below)
 $Launcher = Join-Path $Dir 'start-obs.ps1'
 $launch = @'
@@ -145,6 +162,8 @@ $sc = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__OBS_SCENES_
 $js = { param($s) $s.Replace('\', '\\').Replace('"', '\"') }
 $sc = [regex]::Replace($sc, '"method"\s*:\s*0\s*,\s*"monitor"\s*:\s*0', ('"method": 1, "monitor_id": "' + (& $js $mon) + '"'))
 if ($cam) { $sc = $sc.Replace('"video_device_id": ""', '"video_device_id": "' + (& $js $cam) + ':"') }
+# a 720p-only camera shows nothing when asked for 1080p; OBS scales it into the 1080p picture
+if ($cam -match 'FaceTime|720') { $sc = $sc.Replace('"resolution": "1920x1080"', '"resolution": "1280x720"') }
 $sf = Join-Path $Scenes 'TAQAT_Camera.json'
 if (Test-Path $sf) { Copy-Item $sf (Join-Path $Back ('TAQAT_Camera.before-setup-' + (Get-Date -Format yyyyMMdd-HHmmss) + '.json')) }
 [IO.File]::WriteAllText($sf, $sc, $utf8)
@@ -159,5 +178,6 @@ Write-Host ''
 Write-Host 'Ready. To stream:' -ForegroundColor Cyan
 Write-Host '  1. Double-click "TAQAT Camera Tunnel" on the desktop and keep its window open (first time: type yes).'
 Write-Host '  2. Double-click "TAQAT OBS", then Start Streaming. Everything is already set.'
+Write-Host '     If the picture stutters (OBS shows dropped/skipped frames), lower it in OBS: Settings > Video > 30 FPS.'
 $go = Read-Host 'Open the tunnel and OBS now? (Y/n)'
 if ($go -notmatch '^[nN]') { Start-Process -FilePath $cmd -WorkingDirectory $Dir; Start-Process -FilePath $s.TargetPath -ArgumentList $s.Arguments -WindowStyle Hidden }
