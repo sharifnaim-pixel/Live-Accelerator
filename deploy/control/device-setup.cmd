@@ -101,11 +101,10 @@ echo ==================================================
 echo  TAQAT camera tunnel to $Server
 echo  Keep this window open while OBS sends the camera.
 echo  OBS: server rtmp://127.0.0.1:19350/  key: cam
-echo  First time only: type yes to accept the server.
 echo ==================================================
 :loop
 echo [%time%] connecting...
-ssh -N -o ExitOnForwardFailure=yes -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -i "%USERPROFILE%\.ssh\taqat_stream" -L 19350:127.0.0.1:1935 $User@$Server
+ssh -N -o ExitOnForwardFailure=yes -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -o PasswordAuthentication=no -o StrictHostKeyChecking=accept-new -o KbdInteractiveAuthentication=no -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -i "%USERPROFILE%\.ssh\taqat_stream" -L 19350:127.0.0.1:1935 $User@$Server
 echo [%time%] tunnel dropped, reconnecting in 3 seconds...
 echo   "Permission denied (publickey)" = the server does not accept this PC yet: check it is in the dashboard devices list, and the server SSH setup (docs/DEPLOY.md).
 timeout /t 3 /nobreak >nul
@@ -119,8 +118,8 @@ Step 'OBS'
 $ObsExe = Join-Path $env:ProgramFiles 'obs-studio\bin\64bit\obs64.exe'
 if (-not (Test-Path $ObsExe)) {
   if (Get-Command winget -ErrorAction SilentlyContinue) {
-    $ans = Read-Host '   OBS Studio is not installed. Install it now with winget (from the official winget source)? (Y/n)'
-    if ($ans -notmatch '^[nN]') { winget install --id OBSProject.OBSStudio -e --source winget --accept-package-agreements --accept-source-agreements }
+    Write-Host '   OBS Studio is not installed: installing it with winget (from the official winget source)...'
+    winget install --id OBSProject.OBSStudio -e --source winget --accept-package-agreements --accept-source-agreements
   }
   if (-not (Test-Path $ObsExe)) { Write-Host '   Install OBS Studio from obsproject.com, then run this file again (it is valid 30 minutes; after that download a new one).' -ForegroundColor Red; exit 1 }
 }
@@ -152,6 +151,8 @@ $Launcher = Join-Path $Dir 'start-obs.ps1'
 $launch = @'
 # Opens OBS on the TAQAT profile and scenes. First points «التقاط الشاشة» at this PC's main screen:
 # its Windows id can change between starts, and OBS then shows nothing in the screen scenes.
+# Then waits for the camera tunnel and starts streaming. -Auto (at Windows sign-in) waits as long as it takes.
+param([switch]$Auto)
 Add-Type @"
 using System; using System.Runtime.InteropServices;
 public class TaqatMon {
@@ -180,7 +181,14 @@ if (-not (Get-Process obs64 -ErrorAction SilentlyContinue) -and (Test-Path $file
     if ($new -ne $t) { [IO.File]::WriteAllText($file, $new, $utf8) }
   }
 }
-Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList '--profile "TAQAT Camera" --collection "TAQAT Camera"'
+if (Get-Process obs64 -ErrorAction SilentlyContinue) { return }
+function TunnelUp { $c = New-Object Net.Sockets.TcpClient; try { $c.Connect('127.0.0.1', 19350); return $true } catch { return $false } finally { $c.Close() } }
+$until = (Get-Date).AddSeconds(30)
+while (-not ($up = TunnelUp) -and ($Auto -or (Get-Date) -lt $until)) { Start-Sleep -Seconds 3 }
+$obsArgs = '--profile "TAQAT Camera" --collection "TAQAT Camera" --disable-shutdown-check'
+# without the tunnel OBS would only show a "failed to connect" box: open it without starting then
+if ($up) { $obsArgs += ' --startstreaming' }
+Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList $obsArgs
 '@
 [IO.File]::WriteAllText($Launcher, $launch, (New-Object Text.UTF8Encoding $true))
 . ([ScriptBlock]::Create([regex]::Match($launch, '(?s)Add-Type @".*?\n"@').Value))   # loads TaqatMon here too
@@ -204,10 +212,17 @@ $PsExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.e
 $ObsArgs = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $Launcher + '"'
 Shortcut 'TAQAT OBS' $PsExe $ObsArgs $ObsExe 'OBS on the TAQAT profile' 7
 
+Step 'Start by itself when Windows signs in'
+try {
+  $startup = [Environment]::GetFolderPath('Startup')
+  [TaqatLnk]::Save((Join-Path $startup 'TAQAT Camera Tunnel.lnk'), $cmd, '', $Dir, '', 'TAQAT camera tunnel', 7)
+  [TaqatLnk]::Save((Join-Path $startup 'TAQAT OBS.lnk'), $PsExe, ($ObsArgs + ' -Auto'), $Dir, $ObsExe, 'OBS streaming to TAQAT', 7)
+  Done 'the tunnel and OBS start and stream by themselves'
+} catch { Write-Host "   could not add them to the Startup folder: $($_.Exception.Message)" -ForegroundColor DarkYellow }
+
 Write-Host ''
-Write-Host 'Ready. To stream:' -ForegroundColor Cyan
-Write-Host '  1. Double-click "TAQAT Camera Tunnel" on the desktop and keep its window open (first time: type yes).'
-Write-Host '  2. Double-click "TAQAT OBS", then Start Streaming. Everything is already set.'
+Write-Host 'Ready. The tunnel and OBS open now and start streaming by themselves, also after every restart.' -ForegroundColor Cyan
+Write-Host '  Keep the tunnel window open (minimized is fine).'
 Write-Host '     If the picture stutters (OBS shows dropped/skipped frames), lower it in OBS: Settings > Video > 30 FPS.'
-$go = Read-Host 'Open the tunnel and OBS now? (Y/n)'
-if ($go -notmatch '^[nN]') { Start-Process -FilePath $cmd -WorkingDirectory $Dir; Start-Process -FilePath $PsExe -ArgumentList $ObsArgs -WindowStyle Hidden }
+Start-Process -FilePath $cmd -WorkingDirectory $Dir -WindowStyle Minimized
+Start-Process -FilePath $PsExe -ArgumentList $ObsArgs -WindowStyle Hidden
