@@ -10,6 +10,9 @@ on:
     paths-ignore:
       - 'docs/**'
       - 'streaming-pc/**'
+      - 'monitor-app/**'
+      - 'deploy/test/**'
+      - 'deploy/external-monitor/**'
       - '**/*.md'
       - '**/*.pdf'
       - 'design-brief.html'
