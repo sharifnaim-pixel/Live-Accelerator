@@ -30,8 +30,8 @@ function numbers(){
   $('left').textContent=total-hired;$('hired').textContent=hired;$('rate').textContent=Math.round(rate*100)+'%';
   $('flProjects').textContent=(+DATA.contracts||0).toLocaleString('en-US');
   $('flAmount').textContent='$'+Math.round(+DATA.earned||0).toLocaleString('en-US');
-  // حلقة التوظيف: طول القوس = النسبة (محيط الدائرة 2πr)
-  const C=2*Math.PI*55;$('ringArc').setAttribute('stroke-dasharray',rate?`${rate*C} ${C}`:`0 ${C}`);
+  // شريط نسبة التوظيف (0% يبقى بداية صغيرة ظاهرة)
+  $('rateBar').style.width=(rate*100).toFixed(1)+'%';
   $('hireLink').textContent=isUrl(DATA.hireLink)?DATA.hireLink.replace(/^https?:\/\//,'').split('/')[0]:(DATA.hireLink||'[واتساب / إيميل التوظيف]');
   qr($('hireQr'),DATA.hireLink);
   logos();
@@ -87,13 +87,17 @@ function talent(){
   const m=open[ti%open.length];ti++;if(!m)return;
   const box=$('talent');box.classList.add('swap');
   setTimeout(()=>{
-    box.innerHTML=`<div class="kick"><span class="t-label acc"><img class="dot" src="assets/dot-accent.svg" alt="">تعرّف على موهبة</span><span class="t-caption mut" dir="ltr">${(ti-1)%open.length+1} / ${open.length}</span></div>
-    <div class="member">${pic(m,'photo')}<div class="nameb"><b>${esc(nm(m))}</b>
-      <div class="fieldrow"><span class="t-label acc">${esc(m.r)}</span><span class="avail t-caption acc"><img class="dot" src="assets/dot-accent.svg" alt="">متاح للعمل الآن</span></div></div></div>
-    <p class="bio">${m.bio?esc(m.bio):`${esc(m.r)} <span>من غزة</span>`}</p>
-    <div class="port"><div class="qr" style="width:104px;height:104px" id="tqr"><img class="ph" src="assets/qr-placeholder.svg" alt=""></div>
-      <div class="scan"><div class="lbl"><div class="tile" style="width:18px;height:18px"><img src="assets/link.svg" alt=""></div><span class="t-strong">امسح للملف والتوظيف</span></div>
-      <div class="tbar"><i id="tbar"></i></div></div></div>`;
+    box.innerHTML=`<div class="kick"><span class="t-strong acc"><img class="dot" src="assets/dot-accent.svg" alt="">تعرّف على موهبة</span><span class="cnt t-caption sec" dir="ltr">${(ti-1)%open.length+1} / ${open.length}</span></div>
+    <div class="tbody">
+      <div class="tinfo">
+        <div class="member">${pic(m,'photo')}<div class="nameb"><b>${esc(nm(m))}</b><span class="t-label acc">${esc(m.r)}</span></div></div>
+        <span class="avail t-caption acc"><img class="dot" src="assets/dot-accent.svg" alt="">متاح للعمل الآن</span>
+        <p class="bio">${m.bio?esc(m.bio):`${esc(m.r)} <span>من غزة</span>`}</p>
+      </div>
+      <div class="tqr"><div class="qr" style="width:204px;height:204px" id="tqr"><img class="ph" src="assets/qr-placeholder.svg" alt=""></div>
+        <div class="lbl"><div class="tile" style="width:20px;height:20px"><img src="assets/link.svg" alt=""></div><span class="t-strong">امسح للملف والتوظيف</span></div></div>
+    </div>
+    <div class="tbar"><i id="tbar"></i></div>`;
     qr($('tqr'),m.url);fitName(box.querySelector('.nameb b'));
     requestAnimationFrame(()=>{box.classList.remove('swap');$('tbar').classList.add('run')});
   },box.children.length?400:0);
@@ -109,10 +113,12 @@ function fitName(b){
 let cat=0,page=0;
 function wall(){
   const L=MEMBERS.filter(m=>m.c===cat),pages=Math.max(1,Math.ceil(L.length/10));page%=pages;
-  $('tabs').innerHTML='<div class="titled t-title">جدار الأعضاء</div><div class="tabs">'+CATS.map((c,i)=>`<button data-c="${i}" class="${i===cat?'on':''}">${c} (${MEMBERS.filter(m=>m.c===i).length})</button>`).join('')+'</div>';
-  $('members').innerHTML=L.slice(page*10,page*10+10).map(m=>`<div class="m ${m.h?'hired':''}">${pic(m,'av')}<b>${esc(nm(m))}</b><small>${esc(m.r)}</small>${m.h?'<div class="stamp"><div class="tile"><img src="assets/check.svg" alt=""></div><span>تم التوظيف</span></div>':''}</div>`).join('');
+  $('tabs').innerHTML='<div class="titled t-title">جدار الأعضاء</div><div class="tabs">'+CATS.map((c,i)=>`<button data-c="${i}" class="c${i}${i===cat?' on':''}"><i></i>${c} (${MEMBERS.filter(m=>m.c===i).length})</button>`).join('')+'</div>'
+    +(pages>1?'<div class="pages">'+Array.from({length:pages},(_,i)=>`<i class="${i===page?'on':''}"></i>`).join('')+'</div>':'');
+  $('members').innerHTML=L.slice(page*10,page*10+10).map(m=>`<div class="m c${m.c} ${m.h?'hired':''}"><div class="mtop">${pic(m,'av')}<div class="mt"><b>${esc(nm(m))}</b><small>${esc(m.r)}</small></div></div>`
+    +`<div class="mst">${m.h?'<div class="tile"><img src="assets/check.svg" alt=""></div><span>تم التوظيف</span>':'<i></i><span>متاح للعمل</span>'}</div></div>`).join('');
 }
-$('tabs').onclick=e=>{const c=e.target.dataset.c;if(c===undefined)return;cat=+c;page=0;wall()};
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;cat=+b.dataset.c;page=0;wall()};
 function nextWall(){if(++page*10>=MEMBERS.filter(m=>m.c===cat).length){page=0;cat=(cat+1)%3}wall()}
 
 /* شاشة البث: يوتيوب في الدوام، وقائمة التشغيل بعده (من لوحة الإدارة) */
@@ -161,7 +167,7 @@ const EN={
 'التوظيف والفريلانس':'Hiring & freelance','مشاريع فريلانس':'Freelance projects','قيمة المشاريع':'Projects value',
 '[شعار الشركة]':'[Company logo]','جدار الأعضاء':'Members wall','تقنية وتطوير':'Tech & Development','تصميم':'Design','تسويق ومحتوى':'Marketing & Content',
 'تطوير ويب':'Web development','تطبيقات جوال':'Mobile apps','تصميم جرافيك':'Graphic design','تصميم UI/UX':'UI/UX design','تسويق رقمي':'Digital marketing','تحسين محركات البحث':'SEO','إعلانات مدفوعة':'Paid ads','استشارات هندسية':'Engineering consulting','هندسة بيانات':'Data engineering','مونتاج فيديو':'Video editing','تصميم معماري':'Architectural design','سوشيال ميديا':'Social media',
-'تم التوظيف':'Hired','للشركات':'For companies','وظّف موهبة من غزة':'Hire a talent from Gaza','امسح لملفات الأعضاء':'Scan for member profiles','[واتساب / إيميل التوظيف]':'[WhatsApp / hiring email]','بيانات تجريبية — لا تبثّها':'Demo data — do not broadcast'};
+'تم التوظيف':'Hired','متاح للعمل':'Available','الفريلانس':'Freelance','للشركات':'For companies','وظّف موهبة من غزة':'Hire a talent from Gaza','امسح لملفات الأعضاء':'Scan for member profiles','[واتساب / إيميل التوظيف]':'[WhatsApp / hiring email]','بيانات تجريبية — لا تبثّها':'Demo data — do not broadcast'};
 const tr=s=>{
   const k=s.trim();if(!k)return s;
   const tab=k.match(/^(.+) \((\d+)\)$/);
