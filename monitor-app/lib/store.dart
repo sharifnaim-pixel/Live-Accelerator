@@ -40,7 +40,7 @@ const kGroups = <String, (String, String)>{
 };
 
 class Store extends ChangeNotifier {
-  Store({required this.vault, required this.push, Api Function(Uri server, String? sid)? makeApi, this.interval = const Duration(seconds: 5)})
+  Store({required this.vault, required this.push, Api Function(Uri server, String? sid)? makeApi, this.interval = const Duration(seconds: 5), this.builtIn})
       : _makeApi = makeApi ?? ((u, sid) => Api(u, sid: sid)) {
     push.onToken = _tokenChanged;
     push.onOpen = () {
@@ -54,6 +54,9 @@ class Store extends ChangeNotifier {
   final PushDevice push;
   final Api Function(Uri, String?) _makeApi;
   final Duration interval;
+
+  /// The Firebase project inside this APK: makes notifications work without the server (see [enableOutside]).
+  final Map<String, String>? builtIn;
 
   bool ready = false;
   Api? api;
@@ -69,6 +72,10 @@ class Store extends ChangeNotifier {
   PushInfo? pushInfo;
   String? pushError, phoneId;
   bool pushMissing = false; // the server has no watchdog yet
+  bool outside = false; // this phone gets its alerts from the outside monitor only
+
+  /// The server cannot send notifications, but the outside monitor can reach this phone.
+  bool get canOutside => builtIn != null && push.platform == 'android' && Uri.tryParse(server)?.host == defaultServer && (pushMissing || pushInfo?.ready == false);
 
   Timer? _timer;
   bool _busy = false, _visible = true;
@@ -87,12 +94,22 @@ class Store extends ChangeNotifier {
     server = p.getString('server') ?? defaultServer;
     user = p.getString('user') ?? '';
     phoneId = p.getString('phone_id');
+    outside = p.getBool('outside') ?? false;
     final sid = await vault.read('sid');
     if (sid != null) api = _makeApi(Api.parseServer(server), sid);
     ready = true;
     notifyListeners();
     if (signedIn) _begin();
-    unawaited(push.resume().catchError((_) {}));
+    unawaited(_resumePush().catchError((_) {}));
+  }
+
+  Future<void> _resumePush() async {
+    await push.resume();
+    if (!outside) return;
+    // Firebase may have given the phone a new address since: following again is harmless
+    for (final t in _topics) {
+      await push.follow(t, true);
+    }
   }
 
   Future<void> signIn(String serverText, String name, String password) async {
@@ -124,7 +141,11 @@ class Store extends ChangeNotifier {
       await a.logout().catchError((_) {});
       a.close();
     }
-    if (id != null) await push.disable(pushInfo?.topic ?? 'taqat_server').catchError((_) {});
+    if (outside) {
+      await disableOutside().catchError((_) {});
+    } else if (id != null) {
+      await push.disable(pushInfo?.topic ?? 'taqat_server').catchError((_) {});
+    }
     await _forgetPhone();
     pushInfo = null;
   }
@@ -211,7 +232,49 @@ class Store extends ChangeNotifier {
       pushMissing = e.missing;
       pushError = e.message;
     }
+    if (outside && !_moving && pushInfo?.ready == true) await _moveToServer();
     if (signedIn) notifyListeners();
+  }
+
+  bool _moving = false;
+  static const _topics = ['taqat_watch', 'taqat_server'];
+
+  Future<void> _setOutside(bool on) async {
+    outside = on;
+    await (await SharedPreferences.getInstance()).setBool('outside', on);
+    notifyListeners();
+  }
+
+  /// Notifications from the monitor on another machine: it sees the stream from outside and needs nothing on the server.
+  Future<void> enableOutside() async {
+    await push.enable(PushInfo.outside(builtIn));
+    for (final t in _topics) {
+      if (!await push.follow(t, true)) {
+        await push.disable('taqat_watch');
+        throw PushException('تعذّر الاشتراك في الإشعارات. تأكد من الإنترنت وحاول من جديد');
+      }
+    }
+    await _setOutside(true);
+  }
+
+  Future<void> disableOutside() async {
+    await push.follow('taqat_server', false);
+    await push.disable('taqat_watch');
+    await _setOutside(false);
+  }
+
+  /// The server learned to send alerts itself, with more detail: register there and drop the outside monitor's copy.
+  Future<void> _moveToServer() async {
+    _moving = true;
+    try {
+      await _register(await push.enable(pushInfo!));
+      // until this works both ring, which is better than neither; tried again next time
+      if (await push.follow('taqat_watch', false)) await _setOutside(false);
+    } catch (_) {
+      // stays with the outside monitor
+    } finally {
+      _moving = false;
+    }
   }
 
   Future<void> _register(String token, {Map<String, bool>? prefs}) async {

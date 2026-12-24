@@ -24,7 +24,7 @@
 
 ## Firebase
 
-**لا يوجد شيء من Firebase داخل التطبيق.** بعد الدخول يعطيه السيرفر المعرّفات العامة، فنفس ملف APK يعمل مع مشروع Firebase الذي تنشئونه، بلا بناء جديد.
+**الأصل أن السيرفر يعطي التطبيق معرّفات Firebase.** بعد الدخول يستلم المعرّفات العامة، فنفس ملف APK يعمل مع مشروع Firebase الذي تنشئونه، بلا بناء جديد.
 
 الخطوات واحدة واحدة: [docs/MONITOR.md ← إعداد Firebase](../docs/MONITOR.md#إعداد-firebase-مرة-واحدة-حوالي-10-دقائق). باختصار: مشروع Firebase، وتطبيق Android باسم `com.taqat.monitor`، ثم ملفان ينسخهما إنسان إلى `deploy/data/` على السيرفر.
 
@@ -52,6 +52,12 @@ flutter test --update-goldens test/screens_test.dart      # صور كل الشا
 
 ```bash
 flutter build apk --release --target-platform android-arm64,android-arm
+```
+
+لتصل الإشعارات من [المراقب الخارجي](../docs/MONITOR.md#مراقبة-كاملة-بلا-أي-وصول-إلى-السيرفر) بلا أي إعداد على السيرفر، أضف `--dart-define-from-file=<ملف>.json` وفيه المعرّفات العامة من `google-services.json` (الملف خارج git):
+
+```json
+{"FIREBASE_API_KEY": "…", "FIREBASE_APP_ID": "1:…:android:…", "FIREBASE_SENDER_ID": "…", "FIREBASE_PROJECT_ID": "…"}
 ```
 
 الناتج: `build/app/outputs/flutter-apk/app-release.apk`. لإصدار جديد ارفع `version` في `pubspec.yaml` (الرقم بعد `+` يجب أن يزيد)، ورقم الإصدار في `lib/ui/settings.dart`.

@@ -182,6 +182,9 @@ class PushInfo {
       : ready = j['ready'] == true, problem = j['problem'] as String?, topic = '${j['topic'] ?? 'taqat_server'}',
         android = _client(_m(j['client'])['android']), ios = _client(_m(j['client'])['ios']),
         phones = [for (final d in _l(j['devices'])) Phone(d)];
+
+  /// The outside monitor alone, with the Firebase project inside this APK.
+  PushInfo.outside(this.android) : ready = true, problem = null, topic = 'taqat_server', ios = null, phones = const [];
   final bool ready;
   final String? problem;
   final String topic;

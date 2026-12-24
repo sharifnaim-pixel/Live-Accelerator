@@ -61,7 +61,7 @@ void main() {
   late FakeApi api;
   late Store store;
 
-  Future<void> open(WidgetTester t, {bool dark = false, int tab = 0, Map<String, dynamic>? status, bool signedIn = true, Map<String, dynamic>? push, bool oldServer = false, Size size = const Size(390, 844), double text = 1}) async {
+  Future<void> open(WidgetTester t, {bool dark = false, int tab = 0, Map<String, dynamic>? status, bool signedIn = true, Map<String, dynamic>? push, bool oldServer = false, bool builtIn = false, Size size = const Size(390, 844), double text = 1}) async {
     t.view.physicalSize = size * 2;
     t.view.devicePixelRatio = 2;
     t.platformDispatcher.textScaleFactorTestValue = text;
@@ -69,7 +69,7 @@ void main() {
     addTearDown(t.platformDispatcher.clearAllTestValues);
     SharedPreferences.setMockInitialValues({'server': 'https://live.accelerator.brightgaza.com', 'user': 'admin', 'theme': dark ? 'dark' : 'light', 'phone_id': 'me'});
     api = _MetricsApi(statusJson: status ?? statusOf(), pushJson: oldServer ? null : push ?? pushOf(), alertsJson: oldServer ? null : alertsOf())..metricsJson = metricsOf('24h');
-    store = Store(vault: signedIn ? (MemoryVault()..data['sid'] = 'x') : MemoryVault(), push: FakePush(), makeApi: (_, _) => api, interval: const Duration(hours: 1));
+    store = Store(vault: signedIn ? (MemoryVault()..data['sid'] = 'x') : MemoryVault(), push: FakePush(), makeApi: (_, _) => api, interval: const Duration(hours: 1), builtIn: builtIn ? const {'apiKey': 'k', 'appId': 'a', 'messagingSenderId': '1', 'projectId': 'p'} : null);
     await store.load();
     await t.pumpWidget(MonitorApp(store: store));
     await t.runAsync(() async {
@@ -188,6 +188,19 @@ void main() {
     expect(t.widget<SwitchListTile>(find.byType(SwitchListTile).first).onChanged, null);
     await shot(t, 'settings_no_firebase');
     await close(t);
+  });
+  testWidgets('notifications from the outside monitor', (t) async {
+    for (final dark in [false, true]) {
+      await open(t, tab: 4, oldServer: true, builtIn: true, dark: dark);
+      expect(find.textContaining('يحتاج تحديثاً'), findsNothing);
+      await t.tap(find.byType(SwitchListTile).first);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 500));
+      expect(store.outside, true);
+      expect(find.text('تصل حتى والتطبيق مغلق'), findsOneWidget);
+      await shot(t, 'settings_outside_${dark ? 'dark' : 'light'}');
+      await close(t);
+    }
   });
   testWidgets('limits', (t) async {
     await open(t, tab: 4);

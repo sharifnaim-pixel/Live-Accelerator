@@ -14,7 +14,7 @@ import 'ui/settings.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(MonitorApp(store: Store(vault: SecureVault(), push: FirebasePush())..load()));
+  runApp(MonitorApp(store: Store(vault: SecureVault(), push: FirebasePush(), builtIn: builtInFirebase())..load()));
 }
 
 class MonitorApp extends StatelessWidget {

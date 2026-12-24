@@ -166,8 +166,8 @@ module.exports = {
     return { ok: true };
   },
   // for the monitor on another machine (deploy/external-monitor): no list of phones there, so it sends to the topic
-  sendAs(file, n) {
+  sendAs(file, n, topic = TOPIC) {
     let a; try { a = parseAccount(fs.readFileSync(file, 'utf8')); } catch { return Promise.resolve({ error: 'service account file missing or not valid' }); }
-    return post({ topic: TOPIC }, n, { ok: a });
+    return post({ topic }, n, { ok: a });
   }
 };

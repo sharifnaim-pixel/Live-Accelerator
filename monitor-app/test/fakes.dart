@@ -19,6 +19,7 @@ class MemoryVault implements Vault {
 class FakePush extends PushDevice {
   bool on = false;
   String next = 'T' * 60;
+  bool offline = false;
   final followed = <String, bool>{};
   @override
   String get platform => 'android';
@@ -35,7 +36,11 @@ class FakePush extends PushDevice {
   @override
   Future<void> disable(String topic) async => on = false;
   @override
-  Future<void> follow(String topic, bool on) async => followed[topic] = on;
+  Future<bool> follow(String topic, bool on) async {
+    if (offline) return false;
+    followed[topic] = on;
+    return true;
+  }
 }
 
 /// Answers from memory; every page can be put in any state.
@@ -67,6 +72,8 @@ class FakeApi extends Api {
   Future<Metrics> metrics(String range) async => _give('metrics $range', () => Metrics(metricsJson ?? {'range': range, 'points': <Object>[], 'events': <Object>[]}));
   @override
   Future<Alerts> alerts() async => _give('alerts', () => alertsJson == null ? throw ApiException('x', status: 404) : Alerts(alertsJson!));
+  @override
+  Future<Phone> registerPhone({required String token, required String name, required String platform, Map<String, bool>? prefs, String? replaces}) async => Phone({'id': 'me', 'name': name});
   @override
   Future<PushInfo> push() async => _give('push', () => pushJson == null ? throw ApiException('x', status: 404) : PushInfo(pushJson!));
 }

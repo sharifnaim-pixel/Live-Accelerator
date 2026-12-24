@@ -48,12 +48,30 @@ class _SettingsPageState extends State<SettingsPage> {
               }),
         ]),
       ),
-      Text('بث طاقات، الإصدار 1.0.0', style: context.text.bodySmall, textAlign: TextAlign.center),
+      Text('بث طاقات، الإصدار 1.1.0', style: context.text.bodySmall, textAlign: TextAlign.center),
     ]);
   }
 
+  /// The server does not send notifications; a monitor on another machine does.
+  Widget _outside(Store store) => Panel(
+        padding: EdgeInsets.zero,
+        child: Column(children: [
+          SwitchListTile(
+              value: store.outside,
+              onChanged: _busy ? null : (on) => _do(on ? store.enableOutside : store.disableOutside, done: on ? 'الإشعارات مفعّلة على هذا الهاتف' : 'توقفت إشعارات هذا الهاتف'),
+              title: Text('إشعارات هذا الهاتف', style: context.text.titleSmall),
+              subtitle: Text(store.outside ? 'تصل حتى والتطبيق مغلق' : 'غير مفعّلة', style: context.text.bodySmall)),
+          const Divider(),
+          ListTile(
+              leading: const Icon(Icons.radar_rounded),
+              title: Text('مراقبة خارجية كل دقيقة', style: context.text.bodyMedium),
+              subtitle: Text('يصلك إشعار إن توقف البث أو أُوقف، أو ضعفت جودته، أو لم يرد السيرفر، وإشعار حين يرجع. انقطاع الكاميرا وحده لا يظهر من الخارج، وتراه في الرئيسية.', style: context.text.bodySmall)),
+        ]),
+      );
+
   List<Widget> _push(Store store) {
     final info = store.pushInfo, me = store.phone, skin = context.skin;
+    if (store.outside || store.canOutside) return [_outside(store)];
     if (store.pushMissing) return const [Notice('السيرفر يحتاج تحديثاً حتى يرسل إشعارات. اطلب من المسؤول التقني تحديثه.', icon: Icons.system_update_alt_rounded)];
     if (info == null) return [store.pushError == null ? const Loading() : Notice(store.pushError!, color: skin.bad, action: 'إعادة', onAction: store.loadPush)];
     final others = info.phones.where((p) => p.id != store.phoneId).toList();

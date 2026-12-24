@@ -40,12 +40,20 @@ abstract class PushDevice {
   Future<String?> token();
   Future<void> disable(String topic);
 
-  /// The server-is-off alert comes through a topic (from the outside monitor), so its switch lives here.
-  Future<void> follow(String topic, bool on);
+  /// Alerts of the outside monitor come through topics, so their switch lives here. false: Google could not be reached.
+  Future<bool> follow(String topic, bool on);
 }
 
-/// Firebase, set up at run time with the identifiers the server hands out after login. So the APK holds no Firebase
-/// project: the owners connect theirs on the server, and no new build is needed.
+/// The Firebase project this APK was built with, if any: public identifiers, given to the build with
+/// `--dart-define-from-file` (README). With them the outside monitor (deploy/external-monitor) reaches this phone even
+/// when the stream's server knows nothing about notifications.
+Map<String, String>? builtInFirebase() {
+  const o = {'apiKey': String.fromEnvironment('FIREBASE_API_KEY'), 'appId': String.fromEnvironment('FIREBASE_APP_ID'), 'messagingSenderId': String.fromEnvironment('FIREBASE_SENDER_ID'), 'projectId': String.fromEnvironment('FIREBASE_PROJECT_ID')};
+  return o.values.any((v) => v.isEmpty) ? null : o;
+}
+
+/// Firebase, set up at run time with the identifiers the server hands out after login, or else the built-in ones. So the
+/// owners can connect their own project on the server without a new build.
 /// On Android `MonitorApp.kt` repeats the set-up when a message wakes the closed app.
 class FirebasePush extends PushDevice {
   static const optionsKey = 'firebase_options'; // MonitorApp.kt reads it as "flutter.firebase_options"
@@ -150,11 +158,14 @@ class FirebasePush extends PushDevice {
   }
 
   @override
-  Future<void> follow(String topic, bool on) async {
-    if (Firebase.apps.isEmpty) return;
+  Future<bool> follow(String topic, bool on) async {
+    if (Firebase.apps.isEmpty) return false;
     try {
       await (on ? FirebaseMessaging.instance.subscribeToTopic(topic) : FirebaseMessaging.instance.unsubscribeFromTopic(topic)).timeout(const Duration(seconds: 20));
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   @override

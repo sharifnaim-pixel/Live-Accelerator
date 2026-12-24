@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:monitor/api.dart';
 import 'package:monitor/format.dart';
 import 'package:monitor/models.dart';
+import 'package:monitor/push.dart';
 import 'package:monitor/store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -105,6 +106,47 @@ void main() {
     api.fail = null;
     await s.refresh();
     expect(s.error, null);
+    s.dispose();
+  });
+
+  test('notifications without the server: on, no internet, off, and over to the server once it can', () async {
+    SharedPreferences.setMockInitialValues({'server': 'https://${Store.defaultServer}'});
+    const fb = {'apiKey': 'k', 'appId': 'a', 'messagingSenderId': '1', 'projectId': 'p'};
+    final api = FakeApi(statusJson: statusOf()), push = FakePush();
+    Store make() => Store(vault: MemoryVault()..data['sid'] = 'x', push: push, makeApi: (_, _) => api, interval: const Duration(hours: 1), builtIn: fb);
+    var s = make();
+    await s.load();
+    await pumpEventQueue();
+    expect(s.canOutside, true); // the server answers 404
+    push.offline = true;
+    await expectLater(s.enableOutside(), throwsA(isA<PushException>()));
+    expect((s.outside, push.on), (false, false));
+    push.offline = false;
+    await s.enableOutside();
+    expect((s.outside, push.on), (true, true));
+    expect(push.followed, {'taqat_watch': true, 'taqat_server': true});
+    s.dispose();
+    push.followed.clear();
+    s = make(); // the next start remembers and follows again
+    await s.load();
+    await pumpEventQueue();
+    expect(s.outside, true);
+    expect(push.followed, {'taqat_watch': true, 'taqat_server': true});
+    await s.disableOutside();
+    expect((s.outside, push.on), (false, false));
+    await s.enableOutside();
+    api.pushJson = {'ready': true, 'topic': 'taqat_server', 'client': {'android': fb}, 'devices': <Object>[]};
+    await s.loadPush();
+    expect((s.outside, s.phoneId != null), (false, true));
+    expect(push.followed, {'taqat_watch': false, 'taqat_server': true});
+    s.dispose();
+    // another server, or an APK without a Firebase project: nothing to offer
+    SharedPreferences.setMockInitialValues({'server': 'https://live.example.com'});
+    api.pushJson = null;
+    s = make();
+    await s.load();
+    await pumpEventQueue();
+    expect(s.canOutside, false);
     s.dispose();
   });
 
