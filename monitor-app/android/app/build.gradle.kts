@@ -54,8 +54,6 @@ android {
         release {
             // without the key: a debug signature, good for trying only (it cannot update an installed release)
             signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug")
-            // plugins bring x86_64 pieces along, but the release holds no engine for it: such a device would crash
-            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             isMinifyEnabled = false
             isShrinkResources = false
         }
@@ -66,6 +64,12 @@ kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+}
+
+// Plugins bring x86_64 pieces along, but the release APK holds no engine for it (--target-platform in README.md): with
+// them such a device would install the app and crash, without them it says "not compatible".
+androidComponents {
+    onVariants(selector().withBuildType("release")) { it.packaging.jniLibs.excludes.add("lib/x86_64/**") }
 }
 
 flutter {
