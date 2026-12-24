@@ -2,7 +2,7 @@
 // streams it with ffmpeg, and serves the control dashboard on :8080.
 // It only listens inside the container; Caddy in front adds HTTPS. The login is our own (auth.js).
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
-const auth = require('./auth'), devices = require('./devices'), deviceSetup = require('./device-setup'), talent = require('./talent'), talentSync = require('./talent-sync');
+const auth = require('./auth'), devices = require('./devices'), deviceSetup = require('./device-setup'), talent = require('./talent'), talentSync = require('./talent-sync'), calendar = require('./calendar');
 
 const UI = path.join(__dirname, 'ui');
 const DATA = '/app/data', MEDIA = '/app/taqat/media', CFG = path.join(DATA, 'stream.json');
@@ -16,7 +16,7 @@ const M = { minutes: [], events: [] };   // minutes: [t, live%, camera%, fps, kb
 try { Object.assign(M, JSON.parse(fs.readFileSync(METRICS, 'utf8'))); } catch {}
 const saveMetrics = () => { try { fs.writeFileSync(METRICS + '.tmp', JSON.stringify(M)); fs.renameSync(METRICS + '.tmp', METRICS); } catch {} };
 setInterval(saveMetrics, 5 * 60000).unref();
-// kinds: live, stop, warn, camera, media, config, login, chat, device, members
+// kinds: live, stop, warn, camera, media, config, login, chat, device, members, booking
 function event(kind, text) {
   M.events.push({ t: Date.now(), kind, text: String(text).slice(0, 160) });
   if (M.events.length > 300) M.events.splice(0, M.events.length - 300);
@@ -33,6 +33,9 @@ try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(CFG, 'utf8')) }; } catch {}
 if (!cfg.ytChannel && process.env.YT_CHANNEL) cfg.ytChannel = process.env.YT_CHANNEL;
 talentSync.init(path.join(DATA, 'data.json'), path.join(DATA, 'talent_sync.json'), t => event('members', t));   // every morning: photos from Bright Gaza
 devices.init(DATA);   // (re)writes data/stream_authorized_keys for the camera tunnel's sshd
+// bookings: read from the TAQAT calendar's secret iCal address (dashboard → الحجوزات)
+const fmtGaza = t => new Date(t).toLocaleString('ar', { timeZone: 'Asia/Gaza', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+calendar.init(cfg.calIcs || '', b => event('booking', 'حجز جديد: ' + (b.name || b.email) + ' · ' + fmtGaza(b.start)));
 const saveCfg = () => fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2), { mode: 0o600 });
 
 // ---------- supervised child processes ----------
@@ -497,6 +500,7 @@ http.createServer(async (req, res) => {
       return send(res, ok ? 200 : 503, ok ? 'TAQAT_STREAM_OK' : 'TAQAT_STREAM_DOWN: ' + why, 'text/plain');
     }
     if (p === '/api/preview') return preview(res);
+    if (p === '/api/bookings') return send(res, 200, { ...(await calendar.get(url.searchParams.get('refresh') === '1')), bookPage: cfg.calPage || '' });
     if (p === '/api/chat') return send(res, 200, { msgs: yt.msgs.slice(-10), alerts: yt.alerts, viewers: yt.viewers, likes: yt.likes });
     if (p === '/api/camera') {
       // outside the server the HLS address is unreachable: give the WebRTC hall player instead
@@ -518,10 +522,21 @@ http.createServer(async (req, res) => {
       if (b.clearYtKey) cfg.ytKey = '';
       if (typeof b.ytChannel === 'string' && /^(UC[\w-]{22})?$/.test(b.ytChannel.trim())) cfg.ytChannel = b.ytChannel.trim();
       if (typeof b.ytVideo === 'string' && b.ytVideo !== cfg.ytVideo) { cfg.ytVideo = b.ytVideo.trim(); ytReset(); yt.nextTry = 0; }
+      // bookings calendar: the public booking page (shown) and the secret iCal address (kept here only)
+      if (typeof b.calPage === 'string') {
+        const v = b.calPage.trim();
+        if (v && !/^https:\/\/\S+$/.test(v)) return send(res, 400, { error: 'رابط صفحة الحجز يجب أن يبدأ بـ https://' });
+        cfg.calPage = v;
+      }
+      if (typeof b.calIcs === 'string' && b.calIcs.trim()) {
+        try { cfg.calIcs = calendar.cleanUrl(b.calIcs); } catch (e) { return send(res, 400, { error: e.message }); }
+        calendar.set(cfg.calIcs);
+      }
+      if (b.clearCal) { cfg.calIcs = ''; calendar.set(''); }
       // restart ffmpeg only if the stream destination or quality really changed
       const streamChanged = before !== cfg.server + '|' + cfg.key + '|' + cfg.bitrate;
       if (Number(b.bitrate)) cfg.bitrate = Math.max(1000, Math.min(BR_MAX, Number(b.bitrate)));
-      saveCfg(); event('config', 'حُفظت إعدادات ' + ('ytKey' in b || 'ytVideo' in b || b.clearYtKey ? 'دردشة يوتيوب' : 'وجهة البث'));
+      saveCfg(); event('config', 'حُفظت إعدادات ' + ('calPage' in b || 'calIcs' in b || b.clearCal ? 'كالندر الحجوزات' : 'ytKey' in b || 'ytVideo' in b || b.clearYtKey ? 'دردشة يوتيوب' : 'وجهة البث'));
       if (ffmpeg.proc && streamChanged) {
         ffmpeg.stop();
         let tries = 0;

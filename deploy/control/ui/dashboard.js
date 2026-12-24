@@ -85,7 +85,9 @@ function route() {
   root.classList.remove('drawer'); $('userMenu').classList.remove('on'); $('content').scrollTop = 0;
   if (page === 'overview') { loadMetrics(); requestAnimationFrame(drawCharts); }
   if (page === 'media') loadFiles();
-  if (page === 'settings') { loadAccount(); loadDevices(); }
+  if (page === 'settings') loadAccount();
+  if (page === 'devices') loadDevices();
+  if (page === 'bookings') loadBookings();
   if (page === 'members') loadBgSync();
   if (page === 'overview' || page === 'stream') startPreview();
 }
@@ -580,7 +582,7 @@ async function loadMetrics() {
 }
 let mxTick = 0;
 setInterval(() => { if (page === 'overview' && !document.hidden && (range === '1h' || ++mxTick % 3 === 0)) loadMetrics(); }, 10000);
-const KIND_IC = { live: 'radio', stop: 'stop', warn: 'alert', camera: 'cam', media: 'film', config: 'gear', login: 'shield', chat: 'chat', device: 'key', members: 'sync' };
+const KIND_IC = { live: 'radio', stop: 'stop', warn: 'alert', camera: 'cam', media: 'film', config: 'gear', login: 'shield', chat: 'chat', device: 'key', members: 'sync', booking: 'cal' };
 function renderFeed() {
   const ul = $('feed'); ul.replaceChildren();
   if (!MX.events.length) { ul.innerHTML = `<li class="empty">${icon('pulse')}لا نشاطات بعد</li>`; return; }
@@ -649,7 +651,7 @@ $('devForm').onsubmit = async e => {
 };
 async function loadDevices() {
   let r; try { r = await api('/api/devices'); } catch (e) { return fail(e); }
-  $('devCount').textContent = r.devices.length + ' / ' + r.max;
+  $('devCount').textContent = r.devices.length + ' / ' + r.max; $('nb-dev').textContent = r.devices.length || '';
   const list = $('devList'); list.replaceChildren();
   if (!r.devices.length) { list.append(mk('div', 'dev-empty', 'لا يوجد جهاز بعد. أضف جهاز القاعة بمفتاحه العام حتى يبعث الكاميرا.')); return; }
   for (const d of r.devices) {
@@ -721,11 +723,81 @@ async function downloadSetup() {
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     toast('نزل الملف. افتحه على الجهاز خلال 30 دقيقة');
     let n = 0; clearInterval(downloadSetup.t);
-    downloadSetup.t = setInterval(() => { if (++n > 36 || page !== 'settings') clearInterval(downloadSetup.t); else loadDevices(); }, 5000);
+    downloadSetup.t = setInterval(() => { if (++n > 36 || page !== 'devices') clearInterval(downloadSetup.t); else loadDevices(); }, 5000);
   } catch (e) { fail(e); }
 }
 document.querySelectorAll('#devOs button').forEach(b => { b.onclick = () => devSteps(b.dataset.os); });
 devSteps(/Mac/i.test(navigator.platform) ? 'mac' : /Linux|X11/i.test(navigator.platform) && !/Android/i.test(navigator.userAgent) ? 'linux' : 'win');
+// ---------- bookings: read from the TAQAT Google Calendar (secret iCal address), refreshed on the server ----------
+let BK = null, bkView = 'up';
+const bkDay = t => new Date(t).toLocaleDateString('ar', { weekday: 'long', day: 'numeric', month: 'long' });
+const bkTime = t => new Date(t).toLocaleTimeString('ar', { hour: 'numeric', minute: '2-digit' });
+const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+function bkWhen(b, now) {
+  if (b.cancelled) return ['ملغى', 'red'];
+  if (now >= b.start && now < b.end) return ['جارٍ الآن', 'green'];
+  if (now >= b.end) return ['انتهى', ''];
+  const m = Math.round((b.start - now) / 60000);
+  if (m < 60) return ['بعد ' + m + ' دقيقة', 'gold'];
+  if (m < 24 * 60 && sameDay(b.start, now)) return ['بعد ' + Math.round(m / 60) + ' ساعة', 'gold'];
+  return ['قادم', 'blue'];
+}
+async function loadBookings(force) {
+  try { BK = await api('/api/bookings' + (force ? '?refresh=1' : '')); } catch (e) { return fail(e); }
+  drawBookings();
+}
+function drawBookings() {
+  if (!BK) return;
+  const now = Date.now(), items = BK.items || [];
+  $('bkPage').value = document.activeElement === $('bkPage') ? $('bkPage').value : BK.bookPage || '';
+  $('bkIcsState').className = 'state ' + (BK.configured ? 'ok' : 'no'); $('bkIcsState').textContent = BK.configured ? '✓ محفوظ' : 'غير محفوظ';
+  $('bkState').textContent = !BK.configured ? 'لم يُربط بعد. ضع العنوان السري لنبدأ القراءة.' : BK.error ? 'تعذّرت القراءة: ' + BK.error : 'متصل. يُقرأ كل دقيقتين.';
+  $('bkState').style.color = BK.configured && BK.error ? 'var(--red)' : '';
+  const live = items.filter(b => !b.cancelled), up = live.filter(b => b.end > now).sort((a, b) => a.start - b.start);
+  $('bkToday').textContent = live.filter(b => sameDay(b.start, now)).length;
+  $('bkUp').textContent = up.length; $('nb-book').textContent = up.length || '';
+  $('bkNext').textContent = up[0] ? (sameDay(up[0].start, now) ? 'اليوم ' : bkDay(up[0].start).split('،')[0] + ' ') + bkTime(up[0].start) : '—';
+  $('bkAt').textContent = BK.updatedAt ? bkTime(BK.updatedAt) : '—';
+  const q = $('bkQ').value.trim().toLowerCase();
+  let L = items.filter(b => bkView === 'all' || (bkView === 'up' ? b.end > now : b.end <= now));
+  if (q) L = L.filter(b => [b.name, b.email, b.title, ...(b.guests || []).map(g => g.n + ' ' + g.e)].join(' ').toLowerCase().includes(q));
+  L.sort((a, b) => bkView === 'past' ? b.start - a.start : a.start - b.start);
+  const list = $('bkList'); list.replaceChildren();
+  if (!BK.configured) { list.append(mk('div', 'dev-empty', 'اربط كالندر طاقات من الخانة الجانبية لتظهر هنا الحجوزات: الاسم والإيميل والوقت ورابط Google Meet.')); return; }
+  if (!L.length) { list.append(mk('div', 'dev-empty', q ? 'لا نتائج لهذا البحث' : bkView === 'past' ? 'لا حجوزات سابقة' : 'لا حجوزات قادمة بعد')); return; }
+  let day = '';
+  for (const b of L) {
+    const d = bkDay(b.start);
+    if (d !== day) { day = d; list.append(mk('div', 'bk-day', sameDay(b.start, now) ? 'اليوم · ' + d : d)); }
+    const row = mk('div', 'bk-row' + (b.cancelled ? ' off' : '') + (b.end <= now ? ' past' : ''));
+    const tm = mk('div', 'bk-time'); tm.append(mk('b', null, bkTime(b.start)), mk('small', null, bkTime(b.end)));
+    const who = mk('div', 'bk-who'), top = mk('div', 'dev-top'), [wl, wc] = bkWhen(b, now);
+    top.append(mk('b', null, b.name || b.email || 'بدون اسم'), mk('span', 'pill ' + wc, wl));
+    who.append(top);
+    if (b.email) { const e = mk('a', 'bk-mail', b.email); e.href = 'mailto:' + b.email; e.dir = 'ltr'; who.append(e); }
+    const extra = (b.guests || []).filter(g => g.e !== b.email);
+    if (extra.length) who.append(mk('small', null, 'مع: ' + extra.map(g => g.n || g.e).join('، ')));
+    if (b.title) who.append(mk('small', null, b.title));
+    const acts = mk('div', 'bk-acts');
+    if (b.meet) { const m = mk('a', 'btn sm' + (b.end > now ? ' gold' : ' ghost')); m.href = b.meet; m.target = '_blank'; m.rel = 'noopener'; m.innerHTML = icon('cam'); m.append(' Meet'); acts.append(m); }
+    if (b.email) { const c = mk('button', 'btn sm ghost'); c.type = 'button'; c.title = 'نسخ الإيميل'; c.innerHTML = icon('copy'); c.onclick = () => navigator.clipboard.writeText(b.email).then(() => toast('نُسخ الإيميل'), () => toast('انسخه يدوياً', true)); acts.append(c); }
+    row.append(tm, who, acts); list.append(row);
+  }
+}
+document.querySelectorAll('#bkSeg button').forEach(b => { b.onclick = () => { bkView = b.dataset.v; document.querySelectorAll('#bkSeg button').forEach(x => x.classList.toggle('on', x === b)); drawBookings(); }; });
+$('bkQ').oninput = drawBookings;
+$('bkRefresh').onclick = () => loadBookings(true).then(() => toast('حُدّثت الحجوزات'));
+$('bkSave').onclick = async () => {
+  const body = { calPage: $('bkPage').value.trim() };
+  if ($('bkIcs').value.trim()) body.calIcs = $('bkIcs').value.trim();
+  try { await post('/api/config', body); $('bkIcs').value = ''; toast('تم الحفظ'); loadBookings(true); } catch (e) { fail(e); }
+};
+$('bkClear').onclick = async () => {
+  if (!await ask('فصل الكالندر؟', 'يُحذف العنوان السري من السيرفر وتختفي الحجوزات من هنا. الكالندر نفسه لا يتأثر.', { ok: 'فصل', danger: true })) return;
+  try { await post('/api/config', { clearCal: true }); toast('فُصل الكالندر'); loadBookings(); } catch (e) { fail(e); }
+};
+// every minute while the page is open (the server reads the calendar every 2 minutes); the list's "in 5 minutes" stays fresh
+setInterval(() => { if (page === 'bookings' && !document.hidden) loadBookings(); }, 60000);
 async function loadAccount() {
   let a; try { a = await api('/api/account'); } catch { return; }
   const u = a.user || 'admin';

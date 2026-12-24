@@ -85,8 +85,10 @@
    </div>
    <div class="nav-group"><div class="nav-label">التفاعل</div>
     <a href="#chat" data-page="chat"><svg class="ic"><use href="#i-yt"/></svg><span class="t">يوتيوب</span></a>
+    <a href="#bookings" data-page="bookings"><svg class="ic"><use href="#i-cal"/></svg><span class="t">الحجوزات</span><span class="badge" id="nb-book"></span></a>
    </div>
    <div class="nav-group"><div class="nav-label">النظام</div>
+    <a href="#devices" data-page="devices"><svg class="ic"><use href="#i-key"/></svg><span class="t">الأجهزة المسجلة</span><span class="badge" id="nb-dev"></span></a>
     <a href="#settings" data-page="settings"><svg class="ic"><use href="#i-gear"/></svg><span class="t">الإعدادات والأمان</span></a>
    </div>
   </nav>
@@ -345,6 +347,71 @@
     </div>
    </section>
 
+   <!-- ================= bookings (Google Calendar) ================= -->
+   <section class="page" data-page="bookings" data-title="الحجوزات" data-sub="من حجز موعداً عبر كالندر طاقات، ومتى">
+    <div class="mini-kpis" style="margin-top:0">
+     <div class="card mini-kpi"><span class="chip-ic"><svg class="ic"><use href="#i-cal"/></svg></span><div><b id="bkToday">—</b><small>مواعيد اليوم</small></div></div>
+     <div class="card mini-kpi"><span class="chip-ic"><svg class="ic"><use href="#i-clock"/></svg></span><div><b id="bkNext">—</b><small>الموعد القادم</small></div></div>
+     <div class="card mini-kpi"><span class="chip-ic"><svg class="ic"><use href="#i-users"/></svg></span><div><b id="bkUp">—</b><small>حجوزات قادمة</small></div></div>
+     <div class="card mini-kpi"><span class="chip-ic"><svg class="ic"><use href="#i-sync"/></svg></span><div><b id="bkAt">—</b><small id="bkAtL">آخر تحديث</small></div></div>
+    </div>
+    <div class="grid g-12" style="margin-top:20px">
+     <div class="card s-8">
+      <div class="bk-bar">
+       <div class="seg" id="bkSeg"><button type="button" data-v="up" class="on">القادمة</button><button type="button" data-v="past">السابقة</button><button type="button" data-v="all">الكل</button></div>
+       <div class="bk-search"><svg class="ic"><use href="#i-search"/></svg><input class="input" id="bkQ" placeholder="ابحث بالاسم أو الإيميل"></div>
+       <button class="btn sm ghost" id="bkRefresh" type="button" title="تحديث الآن"><svg class="ic"><use href="#i-refresh"/></svg></button>
+      </div>
+      <div id="bkList" class="bk-list"></div>
+     </div>
+     <div class="s-4" style="display:flex;flex-direction:column;gap:20px">
+      <div class="card">
+       <div class="card-h"><span class="chip-ic blue"><svg class="ic"><use href="#i-link"/></svg></span><div class="h"><h3>ربط الكالندر</h3><p id="bkState">—</p></div></div>
+       <div class="field"><label>رابط صفحة الحجز (يفتحه الناس ليحجزوا)</label><input class="input ltr" id="bkPage" placeholder="https://calendar.app.google/…"></div>
+       <div class="field"><label>العنوان السري بصيغة iCal <span class="state" id="bkIcsState"></span></label><input class="input ltr" id="bkIcs" type="password" autocomplete="off" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"><p class="hint">منه نقرأ الحجوزات أول بأول. يُحفظ على السيرفر فقط ولا يظهر بعد الحفظ.</p></div>
+       <div class="btn-row"><button class="btn gold" id="bkSave" type="button">حفظ</button><button class="btn danger" id="bkClear" type="button">فصل الكالندر</button></div>
+      </div>
+      <div class="card">
+       <div class="card-h"><span class="chip-ic"><svg class="ic"><use href="#i-key"/></svg></span><div class="h"><h3>من أين العنوان السري؟</h3></div></div>
+       <ol class="dev-steps">
+        <li>افتح Google Calendar بحساب طاقات الذي عليه صفحة الحجز.</li>
+        <li>من الترس: <b>الإعدادات</b>، ثم اختر الكالندر من «إعدادات تقاويمي».</li>
+        <li>في «دمج التقويم» انسخ <b>العنوان السري بتنسيق iCal</b> والصقه هنا.</li>
+       </ol>
+       <p class="hint" style="margin-top:12px">رابط صفحة الحجز وحده لا يكفي: هو للحجز فقط ولا يعطي أسماء من حجز. من يملك العنوان السري يرى مواعيد الكالندر، فلا تشاركه.</p>
+      </div>
+     </div>
+    </div>
+   </section>
+
+   <!-- ================= registered devices ================= -->
+   <section class="page" data-page="devices" data-title="الأجهزة المسجلة" data-sub="الأجهزة المسموح لها أن تبعث الكاميرا إلى السيرفر">
+    <div class="grid g-12">
+     <div class="card s-12">
+      <div class="card-h"><span class="chip-ic"><svg class="ic"><use href="#i-key"/></svg></span><div class="h"><h3>الأجهزة المسجلة</h3><p>كل جهاز هنا يستطيع فتح نفق الكاميرا. احذف أي جهاز وحده لتمنعه من الاتصال، والباقي لا يتأثر.</p></div><span class="pill" id="devCount" style="margin-inline-start:auto">—</span></div>
+      <div class="dev-list" id="devList"></div>
+     </div>
+     <div class="card s-12" id="devCard">
+      <div class="card-h"><span class="chip-ic green"><svg class="ic"><use href="#i-plus"/></svg></span><div class="h"><h3>إضافة جهاز</h3><p>أضف جهاز القاعة بمفتاحه العام، أو حمّل ملف التجهيز ليضيف نفسه.</p></div></div>
+      <div class="dev-grid">
+       <form id="devForm" autocomplete="off" novalidate>
+        <div class="field"><label for="devName">اسم الجهاز</label><input class="input" id="devName" maxlength="40" placeholder="مثل: جهاز القاعة"></div>
+        <div class="field"><label for="devKey">المفتاح العام: محتوى ملف <bdi dir="ltr">taqat_stream.pub</bdi></label>
+         <textarea class="input ltr" id="devKey" rows="4" spellcheck="false" autocapitalize="off" placeholder="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA… "></textarea>
+         <p class="hint" id="devHint">سطر واحد يبدأ بـ <bdi dir="ltr">ssh-ed25519</bdi> أو <bdi dir="ltr">ssh-rsa</bdi>. لا تلصق المفتاح الخاص أبداً.</p></div>
+        <button class="btn gold" type="submit" id="devAdd"><svg class="ic"><use href="#i-plus"/></svg>إضافة الجهاز</button>
+        <p class="hint">يستطيع الجهاز الاتصال خلال دقيقة من إضافته. المفتاح يفتح نفق الكاميرا فقط: لا دخول إلى السيرفر ولا منافذ أخرى.</p>
+       </form>
+       <div class="dev-help">
+        <div class="lbl">كيف أجهّز الجهاز؟</div>
+        <div class="seg" id="devOs" role="tablist"><button type="button" data-os="win">Windows</button><button type="button" data-os="mac">macOS</button><button type="button" data-os="linux">Linux</button></div>
+        <ol class="dev-steps" id="devSteps"></ol>
+       </div>
+      </div>
+     </div>
+    </div>
+   </section>
+
    <!-- ================= settings ================= -->
    <section class="page" data-page="settings" data-title="الإعدادات والأمان" data-sub="حسابك وكلمة السر وروابط النظام">
     <div class="grid g-12">
@@ -371,26 +438,6 @@
         <a class="check-row" href="/healthz" target="_blank" rel="noopener" style="text-decoration:none"><svg class="ic"><use href="#i-pulse"/></svg><div class="t"><b>فحص الصحة</b><small>لمراقبة التوقف (UptimeRobot)</small></div><svg class="ic"><use href="#i-ext"/></svg></a>
        </div>
       </div>
-     </div>
-     <div class="card s-12" id="devCard">
-      <div class="card-h"><span class="chip-ic"><svg class="ic"><use href="#i-key"/></svg></span><div class="h"><h3>أجهزة البث</h3><p>الأجهزة المسموح لها أن تبعث الكاميرا إلى السيرفر عبر نفق SSH. أضف جهاز القاعة بمفتاحه العام، واحذفه لتمنعه من الاتصال.</p></div></div>
-      <div class="dev-grid">
-       <form id="devForm" autocomplete="off" novalidate>
-        <div class="field"><label for="devName">اسم الجهاز</label><input class="input" id="devName" maxlength="40" placeholder="مثل: جهاز القاعة"></div>
-        <div class="field"><label for="devKey">المفتاح العام: محتوى ملف <bdi dir="ltr">taqat_stream.pub</bdi></label>
-         <textarea class="input ltr" id="devKey" rows="4" spellcheck="false" autocapitalize="off" placeholder="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA… "></textarea>
-         <p class="hint" id="devHint">سطر واحد يبدأ بـ <bdi dir="ltr">ssh-ed25519</bdi> أو <bdi dir="ltr">ssh-rsa</bdi>. لا تلصق المفتاح الخاص أبداً.</p></div>
-        <button class="btn gold" type="submit" id="devAdd"><svg class="ic"><use href="#i-plus"/></svg>إضافة الجهاز</button>
-        <p class="hint">يستطيع الجهاز الاتصال خلال دقيقة من إضافته. المفتاح يفتح نفق الكاميرا فقط: لا دخول إلى السيرفر ولا منافذ أخرى.</p>
-       </form>
-       <div class="dev-help">
-        <div class="lbl">كيف أجهّز الجهاز؟</div>
-        <div class="seg" id="devOs" role="tablist"><button type="button" data-os="win">Windows</button><button type="button" data-os="mac">macOS</button><button type="button" data-os="linux">Linux</button></div>
-        <ol class="dev-steps" id="devSteps"></ol>
-       </div>
-      </div>
-      <div class="dev-head"><b>الأجهزة المضافة</b><span class="pill" id="devCount">—</span></div>
-      <div class="dev-list" id="devList"></div>
      </div>
     </div>
    </section>
