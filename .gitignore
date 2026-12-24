@@ -14,4 +14,13 @@ deploy/.env
 deploy/data/
 deploy/media/
 streaming-pc/tunnel-config.cmd
+
+# Firebase والتوقيع: أسرار
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+!*.example.json
+*.jks
+*.keystore
+key.properties
 .claude/

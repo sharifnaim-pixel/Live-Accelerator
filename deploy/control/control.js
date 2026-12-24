@@ -3,6 +3,7 @@
 // It only listens inside the container; Caddy in front adds HTTPS. The login is our own (auth.js).
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 const auth = require('./auth'), devices = require('./devices'), deviceSetup = require('./device-setup'), talent = require('./talent'), talentSync = require('./talent-sync'), calendar = require('./calendar');
+const push = require('./push'), watchdog = require('./watchdog');
 
 const UI = path.join(__dirname, 'ui');
 const DATA = '/app/data', MEDIA = '/app/taqat/media', CFG = path.join(DATA, 'stream.json');
@@ -35,6 +36,7 @@ talentSync.init(path.join(DATA, 'data.json'), path.join(DATA, 'talent_sync.json'
 devices.init(DATA);   // (re)writes data/stream_authorized_keys for the camera tunnel's sshd
 // bookings: read from the TAQAT calendar's secret iCal address (dashboard → الحجوزات)
 const fmtGaza = t => new Date(t).toLocaleString('ar', { timeZone: 'Asia/Gaza', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+push.init(DATA, log);   // the owners' app (monitor-app/): registered phones, Firebase
 calendar.init(cfg.calIcs || '', b => event('booking', 'حجز جديد: ' + (b.name || b.email) + ' · ' + fmtGaza(b.start)));
 const saveCfg = () => fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2), { mode: 0o600 });
 
@@ -118,7 +120,10 @@ const ffmpeg = supervise('ffmpeg', 'ffmpeg', () => {
   ];
 });
 ffmpeg.shouldRun = () => cfg.want && !!cfg.key;
+const meter = new watchdog.Meter();   // real fps/kbps of the last seconds (ffmpeg's own numbers are averages since its start)
+ffmpeg.onStart = () => meter.reset();
 ffmpeg.onData = s => {
+  meter.feed(s);
   const m = s.match(/fps=\s*([\d.]+).*bitrate=\s*([\d.]+\w+\/s).*speed=\s*([\d.]+x)/);
   if (m) ffmpeg.stats = { fps: +m[1], bitrate: m[2], speed: m[3], at: Date.now() };
 };
@@ -333,7 +338,8 @@ const status = () => ({
   stats: ffmpeg.stats.at && Date.now() - ffmpeg.stats.at < 10000 ? ffmpeg.stats : null,
   viewer: !!chrome.proc, taqat: !!taqat.proc, camera,
   youtube: { hasKey: !!cfg.ytKey, channel: cfg.ytChannel, video: cfg.ytVideo, liveVideo: yt.videoId, connected: !!yt.chatId,
-    viewers: yt.viewers, likes: yt.likes, messages: yt.msgs.length, error: yt.error }, log: cleanTail(ffmpeg.tail).slice(-12)
+    viewers: yt.viewers, likes: yt.likes, messages: yt.msgs.length, error: yt.error }, log: cleanTail(ffmpeg.tail).slice(-12),
+  now: { ...meter.read(), flowing: !!ffmpeg.proc && meter.flowing() }, alerts: dog.active()
 });
 
 // ---------- samples every 5s → last hour in memory, per-minute history for 14 days ----------
@@ -355,6 +361,16 @@ function sample() {
   if (s[5] != null) c.viewers = Math.max(c.viewers || 0, s[5]);
 }
 setInterval(sample, 5000);
+
+// ---------- alerts to the owners' phones (watchdog.js decides, push.js sends) ----------
+// Wrapped so that nothing in here can ever stop the stream.
+const dog = watchdog.create({ file: path.join(DATA, 'watchdog.json'), log, notify: n => { log('alert', n.kind, n.phase); return push.notify(n); } });
+setInterval(() => {
+  try {
+    dog.tick({ want: cfg.want && !!cfg.key, running: !!ffmpeg.proc, flowing: meter.flowing(), ...meter.read(), camera: camera.ready,
+      targetFps: OUT_FPS, targetKbps: Number(cfg.bitrate) || BR_DEFAULT, restarts: { ffmpeg: ffmpeg.restarts, chromium: chrome.restarts } });
+  } catch (e) { log('watchdog error', e.message); }
+}, 5000).unref();
 
 // The dashboard's charts: one time range, bucketed so a chart never gets more than ~360 points
 const RANGES = { '1h': 36e5, '24h': 864e5, '7d': 7 * 864e5, '14d': 14 * 864e5 };
@@ -500,6 +516,29 @@ http.createServer(async (req, res) => {
       return send(res, ok ? 200 : 503, ok ? 'TAQAT_STREAM_OK' : 'TAQAT_STREAM_DOWN: ' + why, 'text/plain');
     }
     if (p === '/api/preview') return preview(res);
+    // ----- the owners' app: alerts and push notifications -----
+    if (p === '/api/alerts' && req.method === 'GET') return send(res, 200, { active: dog.active(), history: dog.history(), config: dog.config(), limits: dog.limits() });
+    if (p === '/api/alerts/config' && req.method === 'POST') { const c = dog.setConfig(await readJson(req)); event('config', 'تغيّرت حدود التنبيهات'); return send(res, 200, { config: c }); }
+    if (p === '/api/push' && req.method === 'GET') return send(res, 200, push.info());
+    if (p.startsWith('/api/push/') && req.method !== 'GET') {
+      const b = await readJson(req).catch(() => ({}));   // holds the phone's token: never logged
+      try {
+        if (p === '/api/push/devices' && req.method === 'POST') {
+          const had = push.info().devices.length, d = push.register(b);
+          if (push.info().devices.length > had) event('device', 'هاتف جديد يستقبل الإشعارات: ' + d.name);
+          return send(res, 200, d);
+        }
+        if (p === '/api/push/devices' && req.method === 'DELETE') {
+          const d = push.remove(b);
+          if (d) event('device', 'حُذف هاتف من الإشعارات: ' + d.name);
+          return d ? send(res, 200, { ok: true }) : send(res, 404, { error: 'الجهاز غير مسجّل' });
+        }
+        if (p === '/api/push/test' && req.method === 'POST') return send(res, 200, await push.test(b.id));
+      } catch (e) {
+        if (e instanceof push.PushError) return send(res, 400, { error: e.message });
+        throw e;
+      }
+    }
     if (p === '/api/bookings') return send(res, 200, { ...(await calendar.get(url.searchParams.get('refresh') === '1')), bookPage: cfg.calPage || '' });
     if (p === '/api/chat') return send(res, 200, { msgs: yt.msgs.slice(-10), alerts: yt.alerts, viewers: yt.viewers, likes: yt.likes });
     if (p === '/api/camera') {
@@ -574,5 +613,5 @@ http.createServer(async (req, res) => {
   } catch (e) { log('error', e.message); send(res, 500, { error: 'server error' }); }
 }).listen(8080, '0.0.0.0', () => log('control on :8080'));
 
-const shutdown = () => { saveMetrics(); cfg.want && ffmpeg.proc && ffmpeg.proc.kill('SIGINT'); chrome.stop(); taqat.stop(); setTimeout(() => process.exit(0), 1500); };
+const shutdown = () => { saveMetrics(); dog.save(); cfg.want && ffmpeg.proc && ffmpeg.proc.kill('SIGINT'); chrome.stop(); taqat.stop(); setTimeout(() => process.exit(0), 1500); };
 process.on('SIGTERM', shutdown); process.on('SIGINT', shutdown);

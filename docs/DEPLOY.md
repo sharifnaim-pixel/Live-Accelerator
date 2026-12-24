@@ -207,6 +207,8 @@ cd taqat-live-stream && git pull && bash deploy/remote-deploy.sh
 
 ## 7. المراقبة والتنبيه (المرحلة 8)
 
+**إشعارات على الهاتف من السيرفر نفسه** (بث وقف، كاميرا انقطعت، جودة نازلة): [MONITOR.md](MONITOR.md). ما يلي مراقبة من الخارج، لازمة حين يطفئ السيرفر كله.
+
 السيرفر يعرض رابطاً عاماً بدون كلمة سر: `https://<نطاق الداشبورد>/healthz`.
 
 - يرد `200 TAQAT_STREAM_OK` فقط حين تصل الصورة فعلاً إلى يوتيوب بـ 20 إطاراً في الثانية أو أكثر.
@@ -232,6 +234,8 @@ cd taqat-live-stream && git pull && bash deploy/remote-deploy.sh
 | `deploy/data/stream_authorized_keys` | مفاتيح أجهزة البث كما يقرؤها sshd لمستخدم `stream` (صلاحية 644) | لا |
 | `deploy/data/stream_devices.json` | أسماء أجهزة البث وتواريخ إضافتها (صلاحية 600) | لا |
 | `deploy/data/talent_sync.json` | آخر تحديث يومي للأعضاء من Bright Gaza (الساعة 7 صباحاً بتوقيت الحاوية): ما تغيّر وما تعذّر | لا |
+| `deploy/data/firebase-service-account.json` | مفتاح إرسال الإشعارات (سرّ)، يضعه إنسان. مع `google-services.json` ([MONITOR.md](MONITOR.md)) | لا |
+| `deploy/data/push_devices.json`، `watchdog.json` | هواتف الملّاك المسجلة، وحدود التنبيه وسجله | لا |
 | `deploy/media/` | صور وفيديوهات الاستراحة | لا |
 
 ## حل المشاكل
