@@ -601,3 +601,15 @@ html.mini .side-head:hover .collapse,html.mini .side-head .collapse:focus-visibl
 }
 
 .bg-sync{margin:-4px 0 12px;min-height:1.2em}
+
+/* companies on the screen's logo strip: [logo] [name] [actions] */
+.logo-list{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.logo-list .empty{padding:18px 16px}
+.logo-row{display:flex;align-items:center;gap:12px}
+.logo-pic{width:120px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:12px;border:1px dashed var(--line-2);background:var(--surface-2);color:var(--ink-3);font-size:12.5px;cursor:pointer;overflow:hidden;transition:border-color .2s}
+.logo-pic:hover{border-color:#f8b21a99;color:var(--ink-2)}
+.logo-pic img{max-width:108px;max-height:34px;object-fit:contain}
+.logo-pic.busy{opacity:.5;pointer-events:none}
+.logo-row .input{flex:1;min-width:0}
+.logo-row .input.bad{border-color:var(--red)}
+.logo-acts{display:flex;gap:6px;flex:none}

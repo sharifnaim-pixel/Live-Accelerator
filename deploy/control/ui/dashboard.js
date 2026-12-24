@@ -208,6 +208,7 @@ async function postData(quiet) {
     if (r.status === 401) { api('/api/status').catch(() => {}); return false; }
     if (!r.ok) throw 0;
     dirty = false; paintDirty(); if (!quiet) toast('✓ حُفظ، يظهر على الشاشة خلال ثوانٍ');
+    cleanLogoFiles();
     return true;
   } catch { toast('لم يُحفظ: تأكد أن السيرفر يعمل', true); return false; }
 }
@@ -223,7 +224,8 @@ async function loadData() {
   document.querySelectorAll('input[name=mode]').forEach(r => { r.checked = r.value === D.mode; });
   document.querySelectorAll('input[name=vtheme]').forEach(r => { r.checked = r.value === D.theme; });
   document.querySelectorAll('#langSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === D.lang));
-  $('logos').value = D.logos.join('\n');
+  D.logos = D.logos.map(logoItem).filter(Boolean);
+  renderLogos();
   renderData();
 }
 function renderData() {
@@ -253,10 +255,88 @@ document.addEventListener('change', e => {
   if (k) { D[k] = t.type === 'number' ? Math.max(0, +t.value || 0) : t.value.trim(); save(); renderData(); }
   else if (t.name === 'mode') { D.mode = t.value; save(); }
   else if (t.name === 'vtheme') { D.theme = t.value; save(); }
-  else if (t.id === 'logos') { D.logos = t.value.split('\n').map(x => x.trim()).filter(Boolean); save(); }
 });
 $('langSeg').onclick = e => { const b = e.target.closest('button'); if (!b || !D) return; D.lang = b.dataset.v; document.querySelectorAll('#langSeg button').forEach(x => x.classList.toggle('on', x === b)); save(); };
 $('restart').onclick = async () => { if (await ask('تصفير عدّاد وقت البث؟', 'يبدأ العدّاد على الشاشة من الصفر الآن.', { ok: 'تصفير' })) { D.liveSince = Date.now(); save(true); renderData(); } };
+
+// ---------------- companies (the logo strip on the screen) ----------------
+// Each company is { n: name (required), img?: 'media/logo-….png' or an https link }. Old data was a plain
+// list of names: a string becomes { n }. On the screen a company with a logo shows the logo alone.
+const logoImg = src => /^https:\/\/\S+$/.test(src || '') || /^media\/logo-[\w.-]+\.png$/.test(src || '') ? src : '';
+function logoItem(x) {
+  if (typeof x === 'string') return x.trim() ? { n: x.trim() } : null;
+  if (!x || typeof x !== 'object') return null;
+  const o = { n: String(x.n || '').trim() }, img = logoImg(x.img);
+  if (!o.n) return null;
+  if (img) o.img = img;
+  return o;
+}
+// rows still being filled (no name yet) live only here; D.logos holds the rows that have a name
+let logoRows = [];
+const syncLogos = () => { D.logos = logoRows.filter(r => r.n.trim()).map(r => (r.img ? { n: r.n.trim(), img: r.img } : { n: r.n.trim() })); save(); };
+function renderLogos() {
+  logoRows = D.logos.map(x => ({ ...x }));
+  drawLogos();
+}
+function drawLogos() {
+  const box = $('logoList'); box.replaceChildren();
+  if (!logoRows.length) box.append(mk('div', 'empty', 'لا توجد شركات بعد. أضف أول شركة.'));
+  logoRows.forEach((r, i) => {
+    const row = mk('div', 'logo-row');
+    // the logo: click to choose a file; uploaded at once (as PNG, keeps a transparent background)
+    const pic = mk('label', 'logo-pic'); pic.title = r.img ? 'تغيير الشعار' : 'إضافة شعار (اختياري)';
+    if (r.img) { const im = new Image(); im.src = r.img; im.alt = ''; pic.append(im); } else pic.innerHTML = icon('image') + '<span>شعار</span>';
+    const file = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml', hidden: true });
+    file.onchange = async () => {
+      const f = file.files[0]; if (!f) return;
+      pic.classList.add('busy');
+      try { r.img = await uploadLogo(f); syncLogos(); drawLogos(); toast('رُفع الشعار. اضغط «حفظ التعديلات» ليظهر على الشاشة'); }
+      catch (e) { toast(e.message || 'تعذّر رفع الشعار', true); pic.classList.remove('busy'); }
+    };
+    pic.append(file);
+    const name = mk('input', 'input'); name.placeholder = 'اسم الشركة (مطلوب)'; name.value = r.n; name.maxLength = 60;
+    name.classList.toggle('bad', !r.n.trim());
+    name.oninput = () => { r.n = name.value; name.classList.toggle('bad', !r.n.trim()); syncLogos(); };
+    const acts = mk('div', 'logo-acts');
+    if (r.img) {
+      const no = mk('button', 'btn sm ghost'); no.type = 'button'; no.title = 'إزالة الشعار، ويظهر الاسم'; no.innerHTML = icon('x');
+      no.onclick = () => { delete r.img; syncLogos(); drawLogos(); }; acts.append(no);
+    }
+    const up = mk('button', 'btn sm ghost'); up.type = 'button'; up.title = 'تحريك للأعلى'; up.innerHTML = icon('up'); up.disabled = !i;
+    up.onclick = () => { [logoRows[i - 1], logoRows[i]] = [logoRows[i], logoRows[i - 1]]; syncLogos(); drawLogos(); };
+    const del = mk('button', 'btn sm ghost danger'); del.type = 'button'; del.title = 'حذف الشركة'; del.innerHTML = icon('trash');
+    del.onclick = () => { logoRows.splice(i, 1); syncLogos(); drawLogos(); };
+    acts.append(up, del);
+    row.append(pic, name, acts); box.append(row);
+  });
+}
+$('logoAdd').onclick = () => {
+  logoRows.push({ n: '' }); drawLogos();
+  const ins = $('logoList').querySelectorAll('.logo-row input.input'); ins[ins.length - 1].focus();
+};
+// made at most 600×200 here, so the screen never loads a huge file
+async function uploadLogo(f) {
+  let blob;
+  try {
+    const bmp = await createImageBitmap(f), k = Math.min(1, 600 / bmp.width, 200 / bmp.height);
+    const c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(bmp.width * k)), height: Math.max(1, Math.round(bmp.height * k)) });
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    blob = await new Promise(ok => c.toBlob(ok, 'image/png'));
+  } catch { throw new Error('تعذّرت قراءة الصورة. جرّب PNG أو JPG'); }
+  const name = `logo-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.png`;
+  const r = await fetch('/api/media?name=' + encodeURIComponent(name), { method: 'POST', headers: { 'X-Taqat': '1', 'Content-Type': 'image/png' }, body: blob });
+  if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent('/admin#screen'); throw new Error('انتهت الجلسة'); }
+  if (!r.ok) throw new Error('لم يُرفع الشعار: ' + ((await r.json().catch(() => ({}))).error || r.status));
+  return 'media/' + name;
+}
+// uploaded logos that no saved company uses any more are deleted after a save
+async function cleanLogoFiles() {
+  if (!dataLoaded || !D) return;
+  try {
+    const used = new Set(D.logos.map(x => (x.img || '').replace(/^media\//, '')));
+    for (const f of await api('/api/media')) if (/^logo-/.test(f.name) && !used.has(f.name)) await api('/api/media?name=' + encodeURIComponent(f.name), { method: 'DELETE' });
+  } catch {}
+}
 
 // ---------------- members ----------------
 let mFilter = 'all';

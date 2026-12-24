@@ -126,11 +126,20 @@ const cleanTail = t => t.map(l => cfg.key ? l.split(cfg.key).join('****') : l);
 const CAM_API = 'http://mediamtx:9997/v3/paths/get/cam';
 const CAM_URL = 'http://mediamtx:8888/cam/?controls=false&muted=false&autoplay=true&playsinline=true';
 let camera = { ready: false, since: null, tracks: [] };
+// A frozen OBS or a dead network can keep the RTMP connection open with no data in it: mediamtx still says
+// ready. So the camera counts as connected only while its bytes keep growing (the screen then shows the
+// «نعود قريباً» list within about 6 s instead of a frozen picture).
+const CAM_STALL_MS = 6000;
+let camBytes = 0, camGrew = 0;
 async function pollCamera() {
   try {
     const r = await fetch(CAM_API, { signal: AbortSignal.timeout(2000) });
     const j = r.ok ? await r.json() : {};
-    const ready = !!j.ready;
+    let ready = !!j.ready;
+    if (typeof j.bytesReceived === 'number') {
+      if (j.bytesReceived !== camBytes) { camBytes = j.bytesReceived; camGrew = Date.now(); }
+      ready = ready && Date.now() - camGrew < CAM_STALL_MS;
+    }
     if (ready !== camera.ready) { log('camera', ready ? 'connected' : 'disconnected'); event('camera', ready ? 'اتصلت كاميرا القاعة' : 'انقطعت كاميرا القاعة'); }
     camera = { ready, since: ready ? (camera.since || Date.now()) : null, tracks: j.tracks || [] };
   } catch { camera = { ready: false, since: null, tracks: [] }; }

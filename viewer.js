@@ -41,10 +41,15 @@ function numbers(){
 
 /* شريط شعارات الشركات: مجموعتان متطابقتان تتحركان باستمرار (60.75px/ث كما في التصميم) */
 let logoKey='';
+// كل شركة {n: الاسم، img: الشعار اختياري}؛ البيانات القديمة نص فقط. إن وُجد الشعار يظهر وحده، وإلا الاسم.
+const isImg=x=>/\.(png|jpe?g|svg|webp)(\?|$)/i.test(x||'')||/^data:image/.test(x||'');
+const company=x=>typeof x==='string'?(isImg(x)?{n:'',img:x}:{n:x}):x&&typeof x==='object'?{n:String(x.n||''),img:x.img||''}:null;
 function logos(){
-  const L=DATA.logos&&DATA.logos.length?DATA.logos:Array(9).fill('[شعار الشركة]');
+  const real=(DATA.logos||[]).map(company).filter(c=>c&&(c.n||c.img));
+  const L=real.length?real:Array(9).fill({n:'[شعار الشركة]',ph:true});
   const k=JSON.stringify(L);if(k===logoKey)return;logoKey=k;
-  const one=x=>`<div class="lg">${/\.(png|jpe?g|svg|webp)(\?|$)/i.test(x)||/^data:image/.test(x)?`<img src="${esc(x)}" alt="">`:esc(x)}</div>`;
+  // إن تعذّر تحميل الشعار يظهر الاسم مكانه
+  const one=c=>c.img?`<div class="lg pic"><img src="${esc(c.img)}" alt="${esc(c.n)}" onerror="this.parentNode.classList.remove('pic');this.replaceWith(this.alt)"></div>`:`<div class="lg${c.ph?' ph':''}"><span>${esc(c.n)}</span></div>`;
   let set=L.slice();while(set.length*162<860)set=set.concat(L);  // مجموعة واحدة تملأ العرض على الأقل
   const w=set.length*162,el=$('logos');
   el.innerHTML=set.concat(set).map(one).join('');
@@ -135,9 +140,9 @@ async function camPoll(){
 }
 function stage(){
   // في وضع التجربة نعرض شاشة البث المباشر دائماً، إلا إذا أُضيفت قائمة تشغيل
-  // على سيرفر البث: الكاميرا متصلة = بث مباشر. انفصلت = قائمة "نعود قريباً" من لوحة الإدارة تتكرر (أو فيديو نعود قريباً إن كانت فارغة).
-  // "مباشر" يدوياً يبقي مساحة البث، و"استراحة" يدوياً تعرض القائمة حتى مع اتصال الكاميرا.
-  const after=served?DATA.mode==='break'||(DATA.mode!=='live'&&!cam):isAfter()&&!(DATA.demo&&!(cfg().list||[]).length);
+  // على سيرفر البث: الكاميرا متصلة = بث مباشر. انفصلت أو توقف OBS = قائمة "نعود قريباً" من لوحة الإدارة تتكرر
+  // (أو فيديو نعود قريباً إن كانت فارغة)، في كل الأوضاع. "استراحة" يدوياً تعرض القائمة حتى مع اتصال الكاميرا.
+  const after=served?DATA.mode==='break'||!cam:isAfter()&&!(DATA.demo&&!(cfg().list||[]).length);
   const k=after?'a'+JSON.stringify(cfg().list):'live'+DATA.youtubeId+'|'+cam;
   if(k===key)return;key=k;clearTimeout(pt);pi=0;
   $('liveTx').textContent=after?'نعود قريباً':'مباشر';$('live').className=after?'after':'';

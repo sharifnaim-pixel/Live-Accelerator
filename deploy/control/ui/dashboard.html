@@ -241,7 +241,7 @@
       <div class="card-h"><span class="chip-ic"><svg class="ic"><use href="#i-monitor"/></svg></span><div class="h"><h3>وضع الشاشة</h3><p>يتغير على البث مباشرة خلال ثوانٍ</p></div></div>
       <div class="choice" id="modeChoice">
        <label><input type="radio" name="mode" value="auto"><svg class="ic"><use href="#i-clock"/></svg><b>تلقائي حسب الدوام</b><small>مباشر أثناء ساعات الدوام، وقائمة الاستراحة بعدها</small></label>
-       <label><input type="radio" name="mode" value="live"><svg class="ic"><use href="#i-cam"/></svg><b>بث مباشر</b><small>كاميرا القاعة والأرقام والدردشة طوال الوقت</small></label>
+       <label><input type="radio" name="mode" value="live"><svg class="ic"><use href="#i-cam"/></svg><b>بث مباشر</b><small>كاميرا القاعة طوال الوقت، وإن انقطعت تظهر «نعود قريباً» وحدها</small></label>
        <label><input type="radio" name="mode" value="break"><svg class="ic"><use href="#i-film"/></svg><b>استراحة</b><small>«نعود قريباً» أو قائمة التشغيل</small></label>
       </div>
      </div>
@@ -265,8 +265,10 @@
       <p class="hint" id="liveSinceHint"></p>
      </div>
      <div class="card s-12">
-      <div class="card-h"><span class="chip-ic"><svg class="ic"><use href="#i-brief"/></svg></span><div class="h"><h3>شعارات الشركات</h3><p>اسم شركة في كل سطر، تظهر في شريط الشاشة</p></div></div>
-      <textarea class="input" id="logos" rows="5"></textarea>
+      <div class="card-h"><span class="chip-ic"><svg class="ic"><use href="#i-brief"/></svg></span><div class="h"><h3>الشركات</h3><p>تظهر في شريط الشاشة: الشعار إن وُجد، وإلا الاسم</p></div></div>
+      <div class="logo-list" id="logoList"></div>
+      <button class="btn" type="button" id="logoAdd"><svg class="ic"><use href="#i-plus"/></svg>إضافة شركة</button>
+      <p class="hint">الاسم مطلوب. الشعار اختياري (PNG بخلفية شفافة أفضل)، وإن أُضيف يظهر الشعار وحده على الشاشة.</p>
      </div>
     </div>
    </section>
