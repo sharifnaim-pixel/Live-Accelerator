@@ -54,6 +54,8 @@ android {
         release {
             // without the key: a debug signature, good for trying only (it cannot update an installed release)
             signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug")
+            // plugins bring x86_64 pieces along, but the release holds no engine for it: such a device would crash
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             isMinifyEnabled = false
             isShrinkResources = false
         }
