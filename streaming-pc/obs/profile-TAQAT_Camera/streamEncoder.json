@@ -1,8 +1,8 @@
 {
     "rate_control": "CBR",
-    "bitrate": 6000,
+    "bitrate": 3000,
     "keyint_sec": 1,
-    "preset": "superfast",
+    "preset": "veryfast",
     "profile": "high",
     "tune": "zerolatency"
 }

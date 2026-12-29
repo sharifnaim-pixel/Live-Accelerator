@@ -24,9 +24,9 @@ function event(kind, text) {
 }
 
 // ---------- persisted stream config ----------
-// Output quality from deploy/.env (default 1080p at 60 fps; the screen is drawn at 1920x1080 either way)
-const OUT_FPS = [24, 25, 30, 50, 60].includes(+process.env.STREAM_FPS) ? +process.env.STREAM_FPS : 60;
-const OUT_H = [720, 1080].includes(+process.env.STREAM_HEIGHT) ? +process.env.STREAM_HEIGHT : 1080;
+// Output quality from deploy/.env (default 720p at 30 fps; the screen is drawn at 1920x1080 either way)
+const OUT_FPS = [24, 25, 30, 50, 60].includes(+process.env.STREAM_FPS) ? +process.env.STREAM_FPS : 30;
+const OUT_H = [720, 1080].includes(+process.env.STREAM_HEIGHT) ? +process.env.STREAM_HEIGHT : 720;
 const BR_MAX = 20000, BR_DEFAULT = OUT_H === 1080 ? (OUT_FPS > 30 ? 12000 : 8000) : (OUT_FPS > 30 ? 6000 : 3500);
 let cfg = { server: 'rtmps://a.rtmps.youtube.com:443/live2', key: '', want: false, bitrate: BR_DEFAULT,
   ytKey: '', ytChannel: process.env.YT_CHANNEL || '', ytVideo: '' };

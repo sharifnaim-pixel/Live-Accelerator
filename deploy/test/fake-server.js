@@ -47,7 +47,7 @@ module.exports = async function start({ port = 18080, limits, history = false, f
   if (limits) fs.writeFileSync(at('data/watchdog.json'), JSON.stringify({ config: limits }));
   if (firebase) { fs.writeFileSync(at('data/firebase-service-account.json'), JSON.stringify(google.serviceAccount)); fs.writeFileSync(at('data/google-services.json'), JSON.stringify(google.googleServices)); }
   if (history) seed(at('data'));
-  const env = { ...process.env, PATH: at('bin') + ':' + process.env.PATH, TAQAT_DATA: at('data'), FCM_BASE: google.url, FAKE_SCENE: at('scene.json'), YT_CHANNEL: '' };
+  const env = { ...process.env, PATH: at('bin') + ':' + process.env.PATH, TAQAT_DATA: at('data'), FCM_BASE: google.url, FAKE_SCENE: at('scene.json'), YT_CHANNEL: '', STREAM_HEIGHT: '1080', STREAM_FPS: '60' };
   await new Promise((ok, bad) => { const p = spawn(process.execPath, [at('control/auth.js'), 'set'], { env, stdio: ['pipe', 'ignore', 'inherit'] }); p.on('exit', x => x ? bad(new Error('auth')) : ok()); p.stdin.end('admin\ntaqat-test-1234\n'); });
   let out = '', child;
   const run = () => { child = spawn(process.execPath, [c], { env }); child.stdout.on('data', d => out += d); child.stderr.on('data', d => out += d); };

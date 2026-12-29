@@ -129,23 +129,23 @@ $Prof = Join-Path $Obs 'basic\profiles\TAQAT_Camera'; $Scenes = Join-Path $Obs '
 New-Item -ItemType Directory -Force $Prof, $Scenes, $Back | Out-Null
 $utf8 = New-Object Text.UTF8Encoding $false
 function Put($file, $b64) { [IO.File]::WriteAllBytes($file, [Convert]::FromBase64String($b64)) }
-# profile: 720p30, x264 CBR 2500, reconnect, and the stream goes to the tunnel: rtmp://127.0.0.1:19350/ key cam
+# profile: 720p30 (the canvas stays 1920x1080, OBS scales the output), CBR 3000, reconnect, and the stream goes to the tunnel: rtmp://127.0.0.1:19350/ key cam
 Put (Join-Path $Prof 'basic.ini') '__OBS_BASIC__'
 Put (Join-Path $Prof 'service.json') '__OBS_SERVICE__'
 Put (Join-Path $Prof 'streamEncoder.json') '__OBS_ENCODER__'
-# 1080p60 is too heavy for most CPUs: use the graphics card's encoder when there is one (no B-frames: the server plays it over WebRTC)
+# use the graphics card's encoder when there is one, to keep the CPU free (no B-frames: the server plays it over WebRTC)
 $gpu = (Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object Name) -join ' '
 $obsMajor = (Get-Item $ObsExe).VersionInfo.FileMajorPart
 $enc = $null
-if ($gpu -match 'NVIDIA') { $enc = @{ id = $(if ($obsMajor -ge 31) { 'obs_nvenc_h264_tex' } else { 'jim_nvenc' }); name = 'NVIDIA NVENC'; s = '{ "rate_control": "CBR", "bitrate": 6000, "keyint_sec": 1, "preset2": "p4", "tune": "ll", "multipass": "disabled", "profile": "high", "bf": 0 }' } }
-elseif ($gpu -match 'Intel') { $enc = @{ id = 'obs_qsv11_v2'; name = 'Intel Quick Sync'; s = '{ "rate_control": "CBR", "bitrate": 6000, "keyint_sec": 1, "target_usage": "TU4", "profile": "high", "bframes": 0, "latency": "ultra-low" }' } }
-elseif ($gpu -match 'AMD|Radeon') { $enc = @{ id = 'h264_texture_amf'; name = 'AMD AMF'; s = '{ "rate_control": "CBR", "bitrate": 6000, "keyint_sec": 1, "preset": "speed", "profile": "high", "bf": 0 }' } }
+if ($gpu -match 'NVIDIA') { $enc = @{ id = $(if ($obsMajor -ge 31) { 'obs_nvenc_h264_tex' } else { 'jim_nvenc' }); name = 'NVIDIA NVENC'; s = '{ "rate_control": "CBR", "bitrate": 3000, "keyint_sec": 1, "preset2": "p4", "tune": "ll", "multipass": "disabled", "profile": "high", "bf": 0 }' } }
+elseif ($gpu -match 'Intel') { $enc = @{ id = 'obs_qsv11_v2'; name = 'Intel Quick Sync'; s = '{ "rate_control": "CBR", "bitrate": 3000, "keyint_sec": 1, "target_usage": "TU4", "profile": "high", "bframes": 0, "latency": "ultra-low" }' } }
+elseif ($gpu -match 'AMD|Radeon') { $enc = @{ id = 'h264_texture_amf'; name = 'AMD AMF'; s = '{ "rate_control": "CBR", "bitrate": 3000, "keyint_sec": 1, "preset": "speed", "profile": "high", "bf": 0 }' } }
 if ($enc) {
   $ini = Join-Path $Prof 'basic.ini'
   [IO.File]::WriteAllText($ini, ([IO.File]::ReadAllText($ini) -replace '(?m)^Encoder=obs_x264', ('Encoder=' + $enc.id)), $utf8)
   [IO.File]::WriteAllText((Join-Path $Prof 'streamEncoder.json'), $enc.s, $utf8)
 } else { $enc = @{ name = 'x264 (CPU)' } }
-Done ('profile "TAQAT Camera": 1080p 60fps, 6000 kbps, ' + $enc.name + ', to rtmp://127.0.0.1:19350/ key cam')
+Done ('profile "TAQAT Camera": 720p 30fps, 3000 kbps, ' + $enc.name + ', to rtmp://127.0.0.1:19350/ key cam')
 # scenes: this PC's first camera and its main screen (OBS finds the screen by its id, read by primary-monitor below)
 $Launcher = Join-Path $Dir 'start-obs.ps1'
 $launch = @'
@@ -202,7 +202,7 @@ $sc = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__OBS_SCENES_
 $js = { param($s) $s.Replace('\', '\\').Replace('"', '\"') }
 $sc = [regex]::Replace($sc, '"method"\s*:\s*0\s*,\s*"monitor"\s*:\s*0', ('"method": 1, "monitor_id": "' + (& $js $mon) + '"'))
 if ($cam) { $sc = $sc.Replace('"video_device_id": ""', '"video_device_id": "' + (& $js $cam) + ':"') }
-# a 720p-only camera shows nothing when asked for 1080p; OBS scales it into the 1080p picture
+# a 720p-only camera shows nothing when asked for 1080p; OBS scales it into the 1080p canvas
 if ($cam -match 'FaceTime|720') { $sc = $sc.Replace('"resolution": "1920x1080"', '"resolution": "1280x720"') }
 $sf = Join-Path $Scenes 'TAQAT_Camera.json'
 if (Test-Path $sf) { Copy-Item $sf (Join-Path $Back ('TAQAT_Camera.before-setup-' + (Get-Date -Format yyyyMMdd-HHmmss) + '.json')) }
@@ -223,6 +223,6 @@ try {
 Write-Host ''
 Write-Host 'Ready. The tunnel and OBS open now and start streaming by themselves, also after every restart.' -ForegroundColor Cyan
 Write-Host '  Keep the tunnel window open (minimized is fine).'
-Write-Host '     If the picture stutters (OBS shows dropped/skipped frames), lower it in OBS: Settings > Video > 30 FPS.'
+Write-Host '     If the picture stutters (OBS shows dropped/skipped frames), close other heavy programs on this PC.'
 Start-Process -FilePath $cmd -WorkingDirectory $Dir -WindowStyle Minimized
 Start-Process -FilePath $PsExe -ArgumentList $ObsArgs -WindowStyle Hidden

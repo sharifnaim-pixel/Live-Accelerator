@@ -35,7 +35,7 @@ Get-Content "$env:USERPROFILE\.ssh\taqat_stream.pub" | Set-Clipboard
 
 1. **الملف الشخصي:** Profile ← Import، واختر مجلد `obs/profile-TAQAT_Camera`، ثم Profile ← TAQAT Camera. فيه:
    - الوجهة: `rtmp://127.0.0.1:19350/`، والمفتاح `cam`.
-   - الدقة: 1080p و60 إطاراً، CBR 6000. ملف التجهيز يختار ترميز كرت الشاشة (NVIDIA أو Intel Quick Sync أو AMD)، وإلا x264. إن تقطّعت الصورة، اجعلها 30 إطاراً من Settings ← Video.
+   - الدقة: 720p و30 إطاراً، CBR 3000 (مساحة العمل Canvas تبقى 1920×1080). ملف التجهيز يختار ترميز كرت الشاشة (NVIDIA أو Intel Quick Sync أو AMD)، وإلا x264. الجهاز المجهّز سابقاً على 1080p60 يحتاج تنزيل ملف التجهيز من اللوحة وتشغيله من جديد.
    - إعادة الاتصال التلقائي.
 2. **المشاهد:** Scene Collection ← Import، واختر `obs/scenes/TAQAT_Camera.json`، ثم اختره.
 3. **الكاميرا:** افتح خصائص مصدر الكاميرا واختر كاميرا الجهاز (المصدر مفرّغ عمداً).

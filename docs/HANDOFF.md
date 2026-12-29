@@ -10,7 +10,7 @@
 
 | الميزة | الحالة |
 |---|---|
-| بث يوتيوب 24/7 يخرج من السيرفر نفسه | ✅ مجرّب بـ 720p30 على السيرفر التجريبي. الافتراضي الآن 1080p بـ 60 فريم و12 ميغابت (القرار في phase1-decisions.md)، ويحتاج سيرفراً قوياً |
+| بث يوتيوب 24/7 يخرج من السيرفر نفسه | ✅ مجرّب بـ 720p30 على السيرفر التجريبي، وهو الافتراضي الآن (3.5 ميغابت، القرار في phase1-decisions.md) |
 | كاميرا القاعة: OBS ← نفق SSH ← السيرفر ← داخل الشاشة | ✅ مجرّب |
 | الكاميرا تنفصل: الشاشة تعرض قائمة "نعود قريباً" من `/admin` بلوب، والبث لا يتوقف | ✅ مجرّب |
 | القائمة فارغة: فيديو "نعود قريباً" (`assets/back-soon.mp4`) يتكرر بلا قطع | ✅ مجرّب |
@@ -31,7 +31,7 @@
 
 | البند | من أين |
 |---|---|
-| سيرفر Ubuntu 22.04+ بـ 8 أنوية قوية و8 جيجا رام لـ 1080p60، ورفع 15 ميغابت ونقل صادر حوالي 4 تيرابايت شهرياً | فريق السيرفرات |
+| سيرفر Ubuntu 22.04+ بـ 4 أنوية و8 جيجا رام لـ 720p30، ورفع 5 ميغابت ونقل صادر حوالي 1.2 تيرابايت شهرياً | فريق السيرفرات |
 | نطاق فرعي للداشبورد، مثل `live.taqat.ps` | من يدير الـ DNS |
 | قناة يوتيوب طاقات مفعّل فيها البث المباشر، ومعرّفها (يبدأ بـ `UC`) | YouTube Studio ← Settings ← Channel ← Advanced |
 | حساب Google Cloud لطاقات (لمفتاح YouTube Data API) | console.cloud.google.com |
@@ -183,14 +183,14 @@ tar -xzf taqat-content.tgz -C ~/taqat-live-stream/deploy && cd ~/taqat-live-stre
 
 | # | نفّذ | تحقق (المتوقع) |
 |---|---|---|
-| 0 | اسأل المستخدم عن: النطاق، ومعرّف القناة `UC...`، والجودة (1080p60 أو 720p30). وتأكد أنك داخل السيرفر بمفتاح SSH ومستخدم عادي عنده sudo | `nproc` (8 لـ 1080p60)، `free -g`، `lsb_release -d` (Ubuntu 22.04 أو أحدث) |
+| 0 | اسأل المستخدم عن: النطاق، ومعرّف القناة `UC...`، والجودة (الافتراضي 720p30، أو 1080p60). وتأكد أنك داخل السيرفر بمفتاح SSH ومستخدم عادي عنده sudo | `nproc` (4 لـ 720p30، و8 لـ 1080p60)، `free -g`، `lsb_release -d` (Ubuntu 22.04 أو أحدث) |
 | 1 | `git clone <الريبو> ~/taqat-live-stream && cd ~/taqat-live-stream && bash deploy/server-setup.sh` | ينتهي بلا خطأ. `sudo ufw status` يُظهر 22 و80 و443 و8189 |
 | 2 | يخرج المستخدم ويدخل من جديد (صلاحية Docker). **لا تغلق الجلسة القديمة قبل التأكد أن الدخول بالمفتاح يعمل** | `docker ps` يعمل بلا sudo |
 | 3 | عدّل `deploy/.env`: `YT_CHANNEL`، وتأكد أن `WEBRTC_PUBLIC_IP` هو IP السيرفر العام (`curl -4 ifconfig.me`)، و`STREAM_HEIGHT`/`STREAM_FPS`/`STREAM_CPUS` حسب الجودة | `grep -E "YT_CHANNEL|WEBRTC_PUBLIC_IP|STREAM_" deploy/.env` |
 | 4 | `cd deploy && docker compose up -d --build` (أول بناء بضع دقائق) | `docker compose ps`: الحاويتان Up. `curl -s localhost:15177/api/status` يرد JSON |
 | 5 | اطلب من المستخدم إضافة سجل DNS من نوع A للنطاق على IP السيرفر | `getent hosts <النطاق>` يعطي IP السيرفر |
 | 6 | أضف كتلة `deploy/caddy/Caddyfile.example` إلى `/etc/caddy/Caddyfile` مع تغيير `live.example.com` للنطاق. ثم **المستخدم** يشغّل `bash deploy/caddy/set-password.sh` | `curl -s -o /dev/null -w "%{http_code}" https://<النطاق>/api/status` = 401، و`https://<النطاق>/admin` يحوّل إلى `/login`. و`https://<النطاق>/healthz` يرد بلا كلمة سر. المستخدم يدخل من `/login` |
-| 7 | المستخدم يضبط في YouTube Studio: Stream latency ← Ultra low-latency، ثم يلصق مفتاح البث في الداشبورد ويضغط "ابدأ البث". اقترح معدل البت 12000 لـ 1080p60، و3500 لـ 720p30 | `curl -s localhost:15177/healthz` = `TAQAT_STREAM_OK`. وفي `/api/status`: `stats.speed` قريب من `1.0x` و`stats.fps` قريب من الجودة. إن كانت السرعة أقل من 0.95x فالمعالج لا يكفي: اقترح 720p30 |
+| 7 | المستخدم يضبط في YouTube Studio: Stream latency ← Ultra low-latency، ثم يلصق مفتاح البث في الداشبورد ويضغط "ابدأ البث". اقترح معدل البت 3500 لـ 720p30، و12000 لـ 1080p60 | `curl -s localhost:15177/healthz` = `TAQAT_STREAM_OK`. وفي `/api/status`: `stats.speed` قريب من `1.0x` و`stats.fps` قريب من الجودة. إن كانت السرعة أقل من 0.95x فالمعالج لا يكفي: اقترح 720p30 |
 | 8 | المستخدم يلصق مفتاح YouTube Data API v3 في الداشبورد (مقيّد على IP السيرفر). البث يجب أن يكون Public لتكتشفه الدردشة وحدها | رسالة تجريبية في دردشة يوتيوب تظهر على الشاشة: `curl -s localhost:15177/api/chat` |
 | 9 | الضيوف: لا شيء على السيرفر. يكونون في اجتماع Zoom أو Meet على جهاز القاعة ويلتقطهم OBS (DEPLOY.md، القسم 5.1) | — |
 | 10 | جهاز القاعة: اضبط مستخدم النفق `stream` مرة واحدة (DEPLOY.md، القسم 5 "أجهزة البث")، ثم اتبع [streaming-pc/README.md](../streaming-pc/README.md): المستخدم يلصق مفتاح الجهاز العام في الداشبورد ← أجهزة البث | بعد تشغيل النفق وOBS: `curl -s localhost:15177/api/camera` = `"ready":true` |
