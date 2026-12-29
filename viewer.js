@@ -144,15 +144,42 @@ async function camPoll(){
   let c=null;try{const r=await fetch('/api/camera',{cache:'no-store'});if(r.ok){const j=await r.json();if(j.ready&&j.url)c=j.url}}catch{}
   if(c!==cam){cam=c;stage()}
 }
+// كاميرا القاعة في متصفح خارج السيرفر (زر «شاشة البث»): WebRTC (WHEP) مباشرة في <video>، لا صفحة المشغّل في iframe،
+// لأن خادم الويب قد يمنع كل الإطارات (X-Frame-Options: DENY). العرض كله في طلب واحد، فلا نحتاج ترويسة Location.
+let rtcStop=null;
+function rtcPlay(url){
+  const v=document.createElement('video');v.autoplay=v.muted=v.playsInline=true;v.style.cssText='background:#000;object-fit:contain';
+  $('media').replaceChildren(v);
+  const u=new URL(url,location.href),whep=new URL('whep'+u.search,u);
+  let pc=null,timer=0,off=false;
+  const again=ms=>{clearTimeout(timer);if(off)return;if(pc){pc.onconnectionstatechange=null;pc.close();pc=null}timer=setTimeout(start,ms)};
+  async function start(){
+    const p=pc=new RTCPeerConnection();timer=setTimeout(()=>again(0),15000);   // no picture in 15 s: try again
+    p.addTransceiver('video',{direction:'recvonly'});p.addTransceiver('audio',{direction:'recvonly'});
+    p.ontrack=e=>{if(v.srcObject!==e.streams[0])v.srcObject=e.streams[0];v.play().catch(()=>{})};
+    p.onconnectionstatechange=()=>{if(['failed','disconnected'].includes(p.connectionState))again(2000)};
+    v.onplaying=()=>clearTimeout(timer);
+    try{
+      await p.setLocalDescription(await p.createOffer());
+      if(p.iceGatheringState!=='complete')await new Promise(r=>{p.addEventListener('icegatheringstatechange',()=>{if(p.iceGatheringState==='complete')r()});setTimeout(r,1500)});
+      const r=await fetch(whep,{method:'POST',headers:{'Content-Type':'application/sdp'},body:p.localDescription.sdp,signal:AbortSignal.timeout(10000)});
+      if(!r.ok)throw Error('WHEP '+r.status);
+      const sdp=await r.text();if(p===pc)await p.setRemoteDescription({type:'answer',sdp});
+    }catch(e){if(p===pc){console.warn('hall camera:',e.message);again(3000)}}
+  }
+  start();
+  return()=>{off=true;clearTimeout(timer);if(pc){pc.onconnectionstatechange=null;pc.close();pc=null}v.srcObject=null};
+}
 function stage(){
   // في وضع التجربة نعرض شاشة البث المباشر دائماً، إلا إذا أُضيفت قائمة تشغيل
   // على سيرفر البث: الكاميرا متصلة = بث مباشر. انفصلت أو توقف OBS = قائمة "نعود قريباً" من لوحة الإدارة تتكرر
   // (أو فيديو نعود قريباً إن كانت فارغة)، في كل الأوضاع. "استراحة" يدوياً تعرض القائمة حتى مع اتصال الكاميرا.
   const after=served?DATA.mode==='break'||!cam:isAfter()&&!(DATA.demo&&!(cfg().list||[]).length);
   const k=after?'a'+JSON.stringify(cfg().list):'live'+DATA.youtubeId+'|'+cam;
-  if(k===key)return;key=k;clearTimeout(pt);pi=0;
+  if(k===key)return;key=k;clearTimeout(pt);pi=0;if(rtcStop){rtcStop();rtcStop=null}
   $('liveTx').textContent=after?'نعود قريباً':'مباشر';$('live').className=after?'after':'';
   if(after)play();
+  else if(cam&&cam.startsWith('/rtc/'))rtcStop=rtcPlay(cam);
   else if(cam)$('media').innerHTML=`<iframe src="${esc(cam)}" allow="autoplay; fullscreen" style="background:#000"></iframe>`;
   else $('media').innerHTML=DATA.youtubeId?`<iframe src="https://www.youtube.com/embed/${encodeURIComponent(DATA.youtubeId)}?autoplay=1&mute=1" allow="autoplay"></iframe>`:PH('مساحة البث الحي');
 }
