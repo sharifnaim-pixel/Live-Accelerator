@@ -57,14 +57,16 @@ function logos(){
   el.style.animationDuration=(w/60.75)+'s';
 }
 
+// البث المتأخر عن الواقع (deploy/control/delay.js): العدّادات تسبق بمقدار التأخير، فتكون صحيحة عند عرضها على يوتيوب
+let late=0;
 const opened=Date.now(),pad=n=>String(n).padStart(2,'0');
 function clock(){
   const startAt=new Date(DATA.startDate+'T00:00:00').getTime();
   // في التجربة يبدأ العدّاد من فتح الصفحة، وفي البث الحقيقي من تاريخ البدء
-  const s=Math.max(0,Math.floor((Date.now()-(served?DATA.liveSince:opened))/1000));
+  const s=Math.max(0,Math.floor((Date.now()+late-(served?DATA.liveSince:opened))/1000));
   $('timer').textContent=`${pad(Math.floor(s/3600))}:${pad(Math.floor(s/60)%60)}:${pad(s%60)}`;
   // العدّ التنازلي لنهاية البرنامج: تاريخ البدء + مدة البرنامج بالأيام
-  const left=Math.max(0,Math.floor((startAt+(+DATA.programDays||0)*864e5-Date.now())/1000));
+  const left=Math.max(0,Math.floor((startAt+(+DATA.programDays||0)*864e5-Date.now()-late)/1000));
   $('cdD').textContent=Math.floor(left/86400);$('cdH').textContent=pad(Math.floor(left/3600)%24);
   $('cdM').textContent=pad(Math.floor(left/60)%60);$('cdS').textContent=pad(left%60);
 }
@@ -141,7 +143,7 @@ function play(){
 // محلياً لا يوجد هذا المسار فتبقى الشاشة كما هي.
 let cam=null;
 async function camPoll(){
-  let c=null;try{const r=await fetch('/api/camera',{cache:'no-store'});if(r.ok){const j=await r.json();if(j.ready&&j.url)c=j.url}}catch{}
+  let c=null;try{const r=await fetch('/api/camera',{cache:'no-store'});if(r.ok){const j=await r.json();late=j.delay||0;if(j.ready&&j.url)c=j.url}}catch{}
   if(c!==cam){cam=c;stage()}
 }
 // كاميرا القاعة في متصفح خارج السيرفر (زر «شاشة البث»): WebRTC (WHEP) مباشرة في <video>، لا صفحة المشغّل في iframe،

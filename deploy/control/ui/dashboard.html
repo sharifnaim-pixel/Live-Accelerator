@@ -104,6 +104,7 @@
    <button class="icon-btn burger" id="burger" type="button" aria-label="القائمة"><svg class="ic"><use href="#i-menu"/></svg></button>
    <div class="title"><h1 id="pgTitle">نظرة عامة</h1><p id="pgSub"></p></div>
    <div class="sp"></div>
+   <button class="btn red sm" id="topCut" type="button" hidden>اقطع آخر دقيقة</button>
    <div class="live-pill" id="livePill"><i class="dot" id="pillDot"></i><span class="lbl" id="pillTx">…</span><span class="clock" id="pillClock"></span></div>
    <a class="btn sm gold screen-btn" href="/viewer" target="_blank" rel="noopener" title="الشاشة التي تُبث على يوتيوب"><svg class="ic"><use href="#i-monitor"/></svg><span>شاشة البث</span></a>
    <button class="icon-btn" id="themeBtn" type="button" title="تبديل المظهر"><svg class="ic"><use href="#i-sun"/></svg></button>
@@ -218,6 +219,33 @@
       <div class="card">
        <div class="card-h"><span class="chip-ic green"><svg class="ic"><use href="#i-shield"/></svg></span><div class="h"><h3>فحص المكونات</h3></div></div>
        <div class="check-list" id="checks"></div>
+      </div>
+     </div>
+     <div class="card s-12" id="delayCard">
+      <div class="card-h"><span class="chip-ic"><svg class="ic"><use href="#i-clock"/></svg></span><div class="h"><h3>التأخير والقطع</h3><p id="dlSub">—</p></div><span class="pill" id="dlPill">—</span></div>
+      <div class="dl-set">
+       <div class="seg" id="dlSeg"><button type="button" data-v="0">بدون</button><button type="button" data-v="5">5 دقائق</button><button type="button" data-v="10">10 دقائق</button><button type="button" data-v="30">نصف ساعة</button></div>
+       <label class="dl-custom">مدة أخرى <input class="input ltr" id="dlMin" type="number" min="0" max="60" step="1" inputmode="numeric" aria-label="مدة التأخير بالدقائق"> دقيقة</label>
+       <button class="btn gold" id="dlApply" type="button">تطبيق</button>
+      </div>
+      <p class="hint" id="dlHint"></p>
+      <div id="dlOn" hidden>
+       <div class="dl-emg"><div><b id="dlEmgT">حصل خلل في القاعة؟</b><small id="dlEmgS"></small></div><button class="btn red lg" id="dlEmg" type="button">اقطع آخر دقيقة</button></div>
+       <div class="dl-ends"><span>يوتيوب الآن <b id="dlFrom"></b></span><span>القاعة الآن <b id="dlTo"></b></span></div>
+       <div class="dl-bar" id="dlBar" role="slider" tabindex="0" aria-label="اللحظة المعروضة من البث المنتظر"></div>
+       <div class="dl-cut">
+        <div class="dl-view"><img id="dlImg" alt="اللحظة المختارة"><video id="dlVid" controls playsinline hidden></video><div class="dl-none" id="dlNone">اضغط على الشريط لترى أي لحظة</div></div>
+        <div class="dl-side">
+         <div class="btn-row"><button class="btn sm" type="button" data-step="-10">−10 ث</button><button class="btn sm" type="button" data-step="-2">−2 ث</button><b class="dl-at" id="dlAt">—</b><button class="btn sm" type="button" data-step="2">+2 ث</button><button class="btn sm" type="button" data-step="10">+10 ث</button><button class="btn sm" id="dlPlay" type="button"><svg class="ic"><use href="#i-play"/></svg>شاهد 20 ثانية</button></div>
+         <div class="form-2" style="margin-top:14px">
+          <div class="field"><label for="dlA">بداية المقطع</label><div class="dl-t"><input class="input ltr" id="dlA" type="time" step="1"><button class="btn sm" type="button" id="dlSetA">من هنا</button></div></div>
+          <div class="field"><label for="dlB">نهاية المقطع</label><div class="dl-t"><input class="input ltr" id="dlB" type="time" step="1"><button class="btn sm" type="button" id="dlSetB">إلى هنا</button></div></div>
+         </div>
+         <div class="btn-row"><button class="btn gold" id="dlCut" type="button" disabled>اقطع المقطع</button><span class="hint" id="dlLen" style="margin:0"></span></div>
+        </div>
+       </div>
+       <div class="lbl" style="margin-top:20px">المقاطع المقطوعة</div>
+       <div class="dl-list" id="dlList"></div>
       </div>
      </div>
      <div class="card s-6">
@@ -501,5 +529,6 @@
 
 <script src="/ui/charts.js"></script>
 <script src="/ui/dashboard.js"></script>
+<script src="/ui/delay.js"></script>
 </body>
 </html>
