@@ -317,7 +317,7 @@
     <div class="grid g-12">
      <div class="card s-7">
       <div class="card-h"><span class="chip-ic"><svg class="ic"><use href="#i-upload"/></svg></span><div class="h"><h3>الملفات على السيرفر</h3><p>mp4 · webm · jpg · png</p></div></div>
-      <label class="drop" id="drop"><input type="file" id="file" accept=".mp4,.webm,.jpg,.jpeg,.png" multiple hidden><svg class="ic"><use href="#i-upload"/></svg><b>اسحب الملفات هنا أو اضغط للاختيار</b><small>تُرفع إلى السيرفر مباشرة</small></label>
+      <label class="drop" id="drop"><input type="file" id="file" accept=".mp4,.webm,.jpg,.jpeg,.png" multiple hidden><svg class="ic"><use href="#i-upload"/></svg><b>اسحب الملفات هنا أو اضغط للاختيار</b><small id="upDest">تُرفع إلى السيرفر مباشرة</small></label>
       <div class="progress" id="upWrap" hidden><i id="upBar"></i></div>
       <p class="hint" id="upTx"></p>
       <div class="files" id="files" style="margin-top:16px"></div>
@@ -329,6 +329,22 @@
        <div class="lbl">إضافة رابط يدوياً</div>
        <div class="btn-row"><select class="select" id="plType" style="width:110px"><option value="video">فيديو</option><option value="image">صورة</option></select><input class="input ltr" id="plUrl" placeholder="media/break.mp4" style="flex:1;min-width:140px"><input class="input ltr" id="plDur" type="number" min="3" value="8" style="width:76px" title="مدة الصورة بالثواني"><button class="btn" id="plAdd"><svg class="ic"><use href="#i-plus"/></svg></button></div>
       </div>
+     </div>
+     <div class="card s-12" id="s3Card">
+      <div class="card-h"><span class="chip-ic blue"><svg class="ic"><use href="#i-upload"/></svg></span><div class="h"><h3>تخزين الوسائط في S3 <span class="state" id="s3State"></span></h3><p id="s3Sub">الفيديوهات والصور تُرفع من متصفحك إلى الـ bucket مباشرة، دون أن تمرّ على السيرفر</p></div></div>
+      <div class="grid g-12">
+       <div class="field s-4"><label>اسم الـ bucket</label><input class="input ltr" id="s3Bucket" autocomplete="off" placeholder="my-bucket"></div>
+       <div class="field s-4"><label>المنطقة (Region)</label><input class="input ltr" id="s3Region" autocomplete="off" value="eu-central-1"></div>
+       <div class="field s-4"><label>المجلد داخل الـ bucket</label><input class="input ltr" id="s3Prefix" autocomplete="off" value="taqat/media/"></div>
+       <div class="field s-6"><label>Access key</label><input class="input ltr" id="s3Key" autocomplete="off" placeholder="AKIA…"></div>
+       <div class="field s-6"><label>Secret access key <span class="state" id="s3SecState"></span></label><input class="input ltr" id="s3Secret" type="password" autocomplete="off" placeholder="الصقه هنا (يُحفظ على السيرفر فقط ولا يُعرض بعد الحفظ)"></div>
+      </div>
+      <div class="btn-row" style="margin-top:6px"><button class="btn gold" id="s3Save">حفظ واختبار الاتصال</button><button class="btn danger" id="s3Clear" hidden>فصل التخزين</button></div>
+      <details style="margin-top:16px"><summary style="cursor:pointer;font-weight:600">إعداد الـ bucket (مرة واحدة)</summary>
+       <p class="hint" style="margin:10px 0 4px">1. CORS على الـ bucket: Permissions ← Cross-origin resource sharing، حتى يستطيع المتصفح الرفع.</p><div id="s3Cors"></div>
+       <p class="hint" style="margin:12px 0 4px">2. سياسة المستخدم (IAM) تكفي لهذا المجلد وحده، دون باقي الـ bucket:</p><div id="s3Iam"></div>
+       <p class="hint" style="margin-top:12px">الملفات تبقى خاصة: الشاشة تشغّلها بروابط موقّعة قصيرة العمر، ولا حاجة لجعل الـ bucket عاماً. اكتب سرّ المستخدم هنا بنفسك فقط، ولا ترسله لأحد.</p>
+      </details>
      </div>
     </div>
    </section>

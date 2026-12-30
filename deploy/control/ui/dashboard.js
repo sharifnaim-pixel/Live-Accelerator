@@ -141,6 +141,7 @@ function renderStatus() {
     const r = mk('div', 'check-row'); r.innerHTML = icon(ic); const d = mk('div', 't'); d.append(mk('b', null, t), mk('small', null, s));
     r.append(d, mk('span', 'pill ' + (ok ? 'ok' : ''), ok ? 'يعمل' : '—')); return r;
   }));
+  renderStorage();
   // chat page
   $('ytKeyState').className = 'state ' + (y.hasKey ? 'ok' : 'no'); $('ytKeyState').textContent = y.hasKey ? '✓ محفوظ' : 'غير محفوظ';
   $('ytState').textContent = !y.hasKey ? 'غير مفعّلة: ضع مفتاح API' : y.connected ? `✓ متصلة${y.viewers != null ? ' · ' + n(y.viewers) + ' مشاهد' : ''}${y.likes != null ? ' · ' + n(y.likes) + ' إعجاب' : ''} · ${n(y.messages)} رسالة` : (y.error || 'تبحث عن البث المباشر…');
@@ -521,6 +522,37 @@ function renderPlaylist() {
 }
 const addToList = (url, type, dur) => { D.list.push({ type, url, dur: dur || 8 }); save(); renderPlaylist(); toast('أُضيف إلى قائمة التشغيل'); };
 $('plAdd').onclick = () => { const url = $('plUrl').value.trim(); if (!url) return; addToList(url, $('plType').value, +$('plDur').value || 8); $('plUrl').value = ''; };
+// ---- S3 storage for the media library ----
+let s3Filled = false;
+function renderStorage() {
+  const st = S && S.storage; if (!st) return;
+  $('s3State').className = 'state ' + (st.configured ? 'ok' : 'no'); $('s3State').textContent = st.configured ? '✓ متصل' : 'غير مربوط';
+  $('s3SecState').className = 'state ' + (st.configured ? 'ok' : 'no'); $('s3SecState').textContent = st.configured ? '✓ محفوظ' : 'غير محفوظ';
+  $('s3Clear').hidden = !st.configured;
+  $('upDest').textContent = st.configured ? 'تُرفع إلى الـ bucket ' + st.bucket + ' مباشرة من متصفحك' : 'تُرفع إلى السيرفر مباشرة';
+  if (!s3Filled && (st.configured || st.bucket)) { s3Filled = true; $('s3Bucket').value = st.bucket; $('s3Region').value = st.region || 'eu-central-1'; $('s3Prefix').value = st.prefix || 'taqat/media/'; }
+}
+(function s3Help() {
+  const code = (id, text) => {
+    const box = mk('div', 'code'), c = mk('code', null, text), b = mk('button', 'btn sm ghost'); c.style.whiteSpace = 'pre'; c.style.overflowX = 'auto';
+    b.type = 'button'; b.title = 'نسخ'; b.innerHTML = icon('copy'); b.onclick = () => navigator.clipboard.writeText(text).then(() => toast('نُسخ'), () => toast('انسخه يدوياً', true));
+    box.append(c, b); $(id).replaceChildren(box);
+  };
+  code('s3Cors', JSON.stringify([{ AllowedOrigins: [location.origin], AllowedMethods: ['PUT', 'GET', 'HEAD'], AllowedHeaders: ['*'], ExposeHeaders: ['ETag'], MaxAgeSeconds: 3000 }], null, 2));
+  code('s3Iam', JSON.stringify({ Version: '2012-10-17', Statement: [
+    { Effect: 'Allow', Action: ['s3:ListBucket'], Resource: 'arn:aws:s3:::BUCKET', Condition: { StringLike: { 's3:prefix': ['taqat/media/*'] } } },
+    { Effect: 'Allow', Action: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject'], Resource: 'arn:aws:s3:::BUCKET/taqat/media/*' }] }, null, 2));
+})();
+$('s3Save').onclick = async () => {
+  $('s3Save').disabled = true;
+  try {
+    S = await post('/api/storage', { bucket: $('s3Bucket').value, region: $('s3Region').value, prefix: $('s3Prefix').value, accessKey: $('s3Key').value, secret: $('s3Secret').value });
+    $('s3Secret').value = ''; $('s3Key').value = ''; s3Filled = true; renderStatus(); loadFiles(); toast('تم الاتصال بالـ bucket وحُفظت الإعدادات');
+  } catch (e) { fail(e); } finally { $('s3Save').disabled = false; }
+};
+$('s3Clear').onclick = async () => {
+  if (await ask('فصل تخزين S3؟', 'تبقى الملفات في الـ bucket ولا تُحذف، لكن الشاشة لن تجدها حتى تربطه من جديد.', { ok: 'فصل', danger: true })) api('/api/storage', { method: 'DELETE' }).then(s => { S = s; s3Filled = false; renderStatus(); loadFiles(); toast('فُصل التخزين'); }).catch(fail);
+};
 const fsize = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : (b / 1e6).toFixed(1) + ' MB';
 async function loadFiles() {
   let list; try { list = await api('/api/media'); } catch { return; }
@@ -538,19 +570,28 @@ async function loadFiles() {
     const add = mk('button', 'btn sm'); add.innerHTML = icon(inList ? 'check' : 'plus') + (inList ? 'في القائمة' : 'للقائمة'); add.disabled = inList;
     add.onclick = () => { addToList(url, isImg ? 'image' : 'video', 8); loadFiles(); };
     const del = mk('button', 'btn sm danger'); del.innerHTML = icon('trash'); del.title = 'حذف الملف';
-    del.onclick = async () => { if (await ask('حذف ' + f.name + '؟', 'سيُحذف الملف من السيرفر نهائياً.', { ok: 'حذف', danger: true })) api('/api/media?name=' + encodeURIComponent(f.name), { method: 'DELETE' }).then(() => { toast('حُذف الملف'); loadFiles(); }).catch(fail); };
+    del.onclick = async () => { if (await ask('حذف ' + f.name + '؟', 'سيُحذف الملف نهائياً.', { ok: 'حذف', danger: true })) api('/api/media?name=' + encodeURIComponent(f.name), { method: 'DELETE' }).then(() => { toast('حُذف الملف'); loadFiles(); }).catch(fail); };
     fm.append(add, del); fb.append(fm); c.append(th, fb); box.append(c);
   }
 }
 async function upload(files) {
+  const toBucket = !!(S && S.storage && S.storage.configured);
   for (const f of files) {
+    let target = null;
+    if (toBucket) {   // a signed address from the server; the file itself goes straight to S3
+      try { target = await post('/api/media/sign', { name: f.name, size: f.size }); } catch (e) { fail(e); continue; }
+    }
     await new Promise(done => {
       const x = new XMLHttpRequest();
-      x.open('POST', '/api/media?name=' + encodeURIComponent(f.name)); x.setRequestHeader('X-Taqat', '1');
+      if (target) x.open('PUT', target.url); else { x.open('POST', '/api/media?name=' + encodeURIComponent(f.name)); x.setRequestHeader('X-Taqat', '1'); }
       $('upWrap').hidden = false; $('upTx').textContent = 'يرفع ' + f.name + '…';
       x.upload.onprogress = e => { $('upBar').style.width = (e.loaded / e.total * 100) + '%'; };
-      x.onload = () => { x.status === 200 ? toast('تم رفع ' + f.name) : toast('فشل رفع ' + f.name, true); done(); };
-      x.onerror = () => { toast('فشل رفع ' + f.name, true); done(); };
+      x.onload = () => {
+        if (x.status === 200) { toast('تم رفع ' + f.name); if (target) post('/api/media/uploaded', { name: target.name }).catch(() => {}); }
+        else toast('فشل رفع ' + f.name + (target ? ' (' + x.status + '): راجع إعداد الـ bucket أسفل الصفحة' : ''), true);
+        done();
+      };
+      x.onerror = () => { toast('فشل رفع ' + f.name + (target ? ': غالباً CORS غير مضبوط على الـ bucket (التعليمات أسفل الصفحة)' : ''), true); done(); };
       x.send(f);
     });
   }

@@ -9,6 +9,7 @@ const UI = path.join(__dirname, 'ui');
 const DATA = '/app/data', MEDIA = '/app/taqat/media', CFG = path.join(DATA, 'stream.json');
 const TAQAT = { host: '127.0.0.1', port: 5177 };
 const MEDIA_EXT = /\.(mp4|webm|jpe?g|png)$/i;
+const s3 = require('./s3');
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 // ---------- activity feed + history for the dashboard charts (kept in data/metrics.json) ----------
@@ -316,6 +317,10 @@ const safeName = n => {
   n = path.basename(String(n || '')).replace(/[^\w\-. ؀-ۿ]/g, '_').trim();
   return n && !n.startsWith('.') && MEDIA_EXT.test(n) ? n : null;
 };
+// ---------- media library in an S3 bucket (optional) ----------
+const s3conf = () => cfg.s3 && cfg.s3.bucket && cfg.s3.accessKey && cfg.s3.secret ? cfg.s3 : null;
+const storageInfo = () => ({ configured: !!s3conf(), bucket: cfg.s3 && cfg.s3.bucket || '', region: cfg.s3 && cfg.s3.region || '', prefix: cfg.s3 && cfg.s3.prefix || '' });
+const S3_MAX = 4e9;
 function proxy(req, res) {
   const headers = { ...req.headers, host: 'localhost:5177' };
   delete headers.authorization;
@@ -332,7 +337,7 @@ function preview(res) {
   f.on('exit', code => code === 0 ? send(res, 200, Buffer.concat(chunks), 'image/jpeg') : send(res, 500, { error: 'preview failed' }));
 }
 const status = () => ({
-  live: !!ffmpeg.proc, want: cfg.want, hasKey: !!cfg.key, server: cfg.server, bitrate: cfg.bitrate,
+  live: !!ffmpeg.proc, want: cfg.want, hasKey: !!cfg.key, storage: storageInfo(), server: cfg.server, bitrate: cfg.bitrate,
   quality: { height: OUT_H, fps: OUT_FPS, bitrateDefault: BR_DEFAULT, bitrateMax: BR_MAX },
   since: ffmpeg.startedAt, restarts: ffmpeg.restarts,
   stats: ffmpeg.stats.at && Date.now() - ffmpeg.stats.at < 10000 ? ffmpeg.stats : null,
@@ -587,8 +592,45 @@ http.createServer(async (req, res) => {
     if (p === '/api/reload-viewer' && req.method === 'POST') {
       chrome.stop(); setTimeout(() => chrome.start(), 1500); event('config', 'أُعيد تحميل شاشة المشاهد'); return send(res, 200, { ok: true });
     }
+    // ----- storage: the bucket for videos and pictures (the secret is saved here and never sent back) -----
+    if (p === '/api/storage' && req.method === 'POST') {
+      const b = await readJson(req).catch(() => ({}));   // holds the secret: never logged
+      const c = { bucket: String(b.bucket || '').trim(), region: String(b.region || '').trim(), accessKey: String(b.accessKey || '').trim(),
+        secret: String(b.secret || '').trim(), prefix: String(b.prefix || 'taqat/media/').trim().replace(/^\/+/, '') };
+      if (c.prefix && !c.prefix.endsWith('/')) c.prefix += '/';
+      if (!/^[a-z0-9][a-z0-9-]{2,62}$/.test(c.bucket)) return send(res, 400, { error: 'اسم الـ bucket غير صالح (أحرف صغيرة وأرقام وشرطات)' });
+      if (!/^[a-z]{2}(-[a-z]+)+-\d$/.test(c.region)) return send(res, 400, { error: 'المنطقة (Region) مثل eu-central-1' });
+      if (!/^[A-Z0-9]{16,128}$/.test(c.accessKey)) return send(res, 400, { error: 'مفتاح الوصول (Access key) يبدأ عادة بـ AKIA' });
+      if (!c.secret && cfg.s3 && cfg.s3.secret && cfg.s3.accessKey === c.accessKey) c.secret = cfg.s3.secret;   // same key: keep the saved secret
+      if (!/^\S{20,100}$/.test(c.secret)) return send(res, 400, { error: 'الصق السر (Secret access key)' });
+      if (!/^[\w\-./]*$/.test(c.prefix) || c.prefix.includes('..') || c.prefix.includes('//')) return send(res, 400, { error: 'المجلد داخل الـ bucket غير صالح' });
+      try { await s3.check(c); } catch (e) {
+        log('s3 check failed:', e.message);
+        return send(res, 400, { error: e instanceof s3.S3Error ? e.message : 'تعذّر الوصول إلى S3 من السيرفر' });
+      }
+      cfg.s3 = c; saveCfg(); event('config', 'رُبط تخزين الوسائط بـ S3: ' + c.bucket);
+      return send(res, 200, status());
+    }
+    if (p === '/api/storage' && req.method === 'DELETE') { delete cfg.s3; saveCfg(); event('config', 'فُصل تخزين الوسائط عن S3'); return send(res, 200, status()); }
+    if (p === '/api/media/sign' && req.method === 'POST') {
+      const c = s3conf(); if (!c) return send(res, 400, { error: 'لم يُربط تخزين S3' });
+      const b = await readJson(req).catch(() => ({})), name = safeName(b.name);
+      if (!name) return send(res, 400, { error: 'اسم ملف غير مسموح (mp4, webm, jpg, png)' });
+      if (!(Number(b.size) > 0) || Number(b.size) > S3_MAX) return send(res, 400, { error: 'حجم الملف أكبر من 4 GB' });
+      return send(res, 200, { name, url: s3.presign(c, 'PUT', c.prefix + name, { expires: 3600 }) });
+    }
+    if (p === '/api/media/uploaded' && req.method === 'POST') {
+      const name = safeName((await readJson(req).catch(() => ({}))).name);
+      if (name) event('media', 'رُفع الملف إلى S3: ' + name);
+      return send(res, 200, { ok: true });
+    }
     if (p === '/api/media' && req.method === 'GET') {
       const files = fs.readdirSync(MEDIA).filter(f => MEDIA_EXT.test(f)).map(f => ({ name: f, size: fs.statSync(path.join(MEDIA, f)).size }));
+      const c = s3conf();
+      if (c) {
+        try { const have = new Set(files.map(f => f.name)); for (const f of await s3.list(c)) if (MEDIA_EXT.test(f.name) && !have.has(f.name)) files.push({ ...f, s3: true }); }
+        catch (e) { log('s3 list failed:', e.message); }
+      }
       return send(res, 200, files);
     }
     if (p === '/api/media' && req.method === 'POST') {
@@ -604,8 +646,23 @@ http.createServer(async (req, res) => {
     }
     if (p === '/api/media' && req.method === 'DELETE') {
       const name = safeName(url.searchParams.get('name'));
-      if (!name || !fs.existsSync(path.join(MEDIA, name))) return send(res, 404, { error: 'not found' });
+      if (!name) return send(res, 404, { error: 'not found' });
+      if (!fs.existsSync(path.join(MEDIA, name))) {
+        const c = s3conf(); if (!c) return send(res, 404, { error: 'not found' });
+        try { await s3.remove(c, name); } catch (e) { return send(res, 502, { error: e.message }); }
+        event('media', 'حُذف الملف من S3: ' + name); return send(res, 200, { ok: true });
+      }
       fs.unlinkSync(path.join(MEDIA, name)); event('media', 'حُذف الملف ' + name); return send(res, 200, { ok: true });
+    }
+    // A file that is not in the server's media folder is played from the bucket. The address is signed on the hour, so the
+    // same file keeps the same address for hours and the screen's browser can keep it instead of downloading it again.
+    if (p.startsWith('/media/') && (req.method === 'GET' || req.method === 'HEAD') && s3conf()) {
+      let name = null; try { name = safeName(decodeURIComponent(p.slice(7))); } catch {}
+      if (name && !fs.existsSync(path.join(MEDIA, name))) {
+        const c = s3conf(), h = Math.floor(Date.now() / 36e5) * 36e5;
+        res.writeHead(302, { Location: s3.presign(c, 'GET', c.prefix + name, { expires: 6 * 3600, now: new Date(h) }), 'Cache-Control': 'private, max-age=1800' });
+        return res.end();
+      }
     }
     // Everything of the TAQAT app itself: viewer, its data and media
     if (['/viewer', '/viewer.js', '/data'].includes(p) || p.startsWith('/media/') || p.startsWith('/assets/')) return proxy(req, res);
