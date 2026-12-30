@@ -43,6 +43,8 @@ function ask(title, text, { ok = 'متابعة', danger = false } = {}) {
   });
 }
 
+window.Dash = { api, post, ask, toast, fail, mk, icon };   // for delay.js
+
 // ---------------- shell: theme, sidebar, drawer, router, user menu ----------------
 const setThemeIcon = () => { $('themeBtn').innerHTML = icon(root.dataset.theme === 'light' ? 'moon' : 'sun'); };
 setThemeIcon();
@@ -127,7 +129,8 @@ function renderStatus() {
   $('mLikes').textContent = n(y.likes);
   // stream page
   $('sFps').textContent = S.stats ? S.stats.fps : '—'; $('sBr').textContent = S.stats ? S.stats.bitrate : '—'; $('sSp').textContent = S.stats ? S.stats.speed : '—';
-  $('prevTag').className = 'tag' + (st === 'on' ? '' : ' off'); $('prevTag').textContent = st === 'on' ? '● LIVE' : st === 'wait' ? 'يعيد الاتصال' : 'متوقف';
+  $('prevUpd').title = S.delay && S.delay.minutes ? 'هذه الشاشة الآن، وتصل يوتيوب بعد مدة التأخير' : '';
+  $('prevTag').className = 'tag' + (st === 'on' ? '' : ' off'); $('prevTag').textContent = st === 'on' ? (S.delay && S.delay.minutes ? `الآن في القاعة · يوتيوب بعد ${S.delay.minutes} د` : '● LIVE') : st === 'wait' ? 'يعيد الاتصال' : 'متوقف';
   $('ctlSub').textContent = S.restarts ? `أعيد الاتصال ${S.restarts} مرة منذ البدء` : label;
   $('keyState').className = 'state ' + (S.hasKey ? 'ok' : 'no'); $('keyState').textContent = S.hasKey ? '✓ محفوظ' : 'غير محفوظ';
   $('log').textContent = (S.log || []).join('\n') || '—';
@@ -154,6 +157,7 @@ function renderStatus() {
     if (S.quality) $('qHint').textContent = `الجودة ${S.quality.height}p بـ ${S.quality.fps} فريم (تُغيَّر من deploy/.env). المقترح ${S.quality.bitrateDefault} kbps.`;
   }
   tick();
+  dispatchEvent(new CustomEvent('taqat-status', { detail: S }));
 }
 function tick() {
   const t = S.live && S.since ? dur(Date.now() - S.since) : '00:00:00';

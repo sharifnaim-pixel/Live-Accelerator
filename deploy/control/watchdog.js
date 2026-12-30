@@ -75,7 +75,7 @@ class Meter {
 // The alert kinds: which switch they follow, how they read
 const KINDS = {
   stream:   { group: 'stream', level: 'critical',
-    up: i => ({ title: '🔴 البث متوقف', body: `لا تصل صورة إلى يوتيوب منذ ${span(i.now - i.since)}. ${i.why || 'السيرفر يحاول إعادته وحده.'}` }),
+    up: i => i.late ? { title: '🔴 توقف تسجيل البث', body: `لا تُسجَّل صورة من الشاشة منذ ${span(i.now - i.since)}. الانقطاع لم يصل إلى يوتيوب بعد: يصله بعد مدة التأخير ويغطيه فيديو الاستراحة.` } : ({ title: '🔴 البث متوقف', body: `لا تصل صورة إلى يوتيوب منذ ${span(i.now - i.since)}. ${i.why || 'السيرفر يحاول إعادته وحده.'}` }),
     down: i => ({ title: '🟢 رجع البث', body: `البث شغّال من جديد بعد توقف ${span(i.now - i.since)}.` }) },
   stopped:  { group: 'stopped', level: 'warning',
     up: () => ({ title: '⏹️ أُوقف البث يدوياً', body: 'أوقف أحدهم البث من لوحة التحكم أو التطبيق.' }),
@@ -166,7 +166,7 @@ function create({ file, notify, log = () => {}, now = Date.now }) {
       // "back": frames really arrive, not just the button
       judge('stopped', st.incidents.stopped ? (flowing ? false : null) : false, 0, {}, t);
       judge('stream', flowing ? false : settling && !st.incidents.stream ? null : true, c.downAfter * SEC,
-        { why: s.running ? 'المرمّز يعمل لكن الصورة لا تخرج.' : 'المرمّز متوقف، والسيرفر يعيد تشغيله.' }, t);
+        { why: s.running ? 'المرمّز يعمل لكن الصورة لا تخرج.' : 'المرمّز متوقف، والسيرفر يعيد تشغيله.', late: !!s.late }, t);
       // started by hand, then really down: from here on it is one incident with one "back again"
       if (st.incidents.stream && st.incidents.stream.rang) delete st.incidents.stopped;
     } else {

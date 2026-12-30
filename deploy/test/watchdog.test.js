@@ -24,6 +24,11 @@ test('stream down rings once after its delay, then once when it is back', () => 
   assert.match(r.rung[1].title, /رجع البث/); assert.deepEqual(r.rung[1].groups, ['stream', 'recovered']);
 });
 
+test('delayed stream: a dead recorder rings now, and says YouTube is still fine', () => {
+  const r = rig().run(300); r.run(65, { flowing: false, late: true }); assert.deepEqual(r.kinds(), ['stream:up']);
+  assert.match(r.rung[0].title, /توقف تسجيل البث/); assert.match(r.rung[0].body, /لم يصل إلى يوتيوب بعد/);
+});
+
 test('a short restart (deploy, bitrate change) does not ring', () => {
   const r = rig().run(300); r.run(40, { running: false, flowing: false }); r.run(600, OK); assert.deepEqual(r.kinds(), []);
 });

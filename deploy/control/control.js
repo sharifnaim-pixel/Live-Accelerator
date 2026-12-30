@@ -4,6 +4,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 const auth = require('./auth'), devices = require('./devices'), deviceSetup = require('./device-setup'), talent = require('./talent'), talentSync = require('./talent-sync'), calendar = require('./calendar');
 const push = require('./push'), watchdog = require('./watchdog');
+const delayLib = require('./delay'), { Joiner } = require('./flv');
 
 const UI = path.join(__dirname, 'ui');
 const DATA = '/app/data', MEDIA = '/app/taqat/media', CFG = path.join(DATA, 'stream.json');
@@ -56,6 +57,7 @@ function supervise(name, cmd, args, opts = {}) {
     child.on('exit', code => {
       log(name, 'exited', code);
       if (name === 'ffmpeg') event(p.stopped ? 'stop' : 'warn', p.stopped ? 'توقف الإرسال إلى المنصة' : 'انقطع الإرسال (رمز ' + code + ')، يعاد التشغيل');
+      if (name === 'recorder' && !p.stopped) event('warn', 'توقف تسجيل البث المتأخر (رمز ' + code + ')، يعاد تشغيله');
       if (name === 'chromium' && !p.stopped) event('warn', 'توقفت شاشة المشاهد، يعاد تشغيلها');
       if (p.proc === child) { p.proc = null; p.startedAt = null; }
       if (!p.stopped && (!p.shouldRun || p.shouldRun())) { p.restarts++; setTimeout(() => { if (!p.proc && !p.stopped) p.start(); }, 3000); }
@@ -105,23 +107,100 @@ const chrome = supervise('chromium', 'chromium', () => [
   '--user-data-dir=/tmp/chrome', 'http://localhost:8080/viewer'
 ]);
 
-const ffmpeg = supervise('ffmpeg', 'ffmpeg', () => {
-  const br = Math.max(1000, Math.min(BR_MAX, Number(cfg.bitrate) || BR_DEFAULT));
+const bitrate = () => Math.max(1000, Math.min(BR_MAX, Number(cfg.bitrate) || BR_DEFAULT));
+const CAPTURE = [
+  '-thread_queue_size', '1024', '-f', 'x11grab', '-draw_mouse', '0', '-framerate', String(OUT_FPS), '-video_size', '1920x1080', '-i', ':99.0',
+  '-thread_queue_size', '1024', '-f', 'pulse', '-i', 'stream.monitor',
+  ...(OUT_H === 1080 ? [] : ['-vf', 'scale=1280:720:flags=bicubic'])
+];
+const encoding = () => {
+  const br = bitrate();
   return [
-    '-hide_banner', '-loglevel', 'warning', '-stats',
-    '-thread_queue_size', '1024', '-f', 'x11grab', '-draw_mouse', '0', '-framerate', String(OUT_FPS), '-video_size', '1920x1080', '-i', ':99.0',
-    '-thread_queue_size', '1024', '-f', 'pulse', '-i', 'stream.monitor',
-    ...(OUT_H === 1080 ? [] : ['-vf', 'scale=1280:720:flags=bicubic']),
     '-r', String(OUT_FPS),
     '-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
     '-b:v', `${br}k`, '-maxrate', `${br}k`, '-bufsize', `${br * 2}k`, '-g', String(OUT_FPS * 2), '-keyint_min', String(OUT_FPS * 2), '-sc_threshold', '0', '-x264-params', 'nal-hrd=cbr:force-cfr=1',
-    '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
-    '-f', 'flv', cfg.server.replace(/\/+$/, '') + '/' + cfg.key
+    '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2'
   ];
+};
+
+// ---------- the delay between the hall and YouTube, and cutting (delay.js) ----------
+// Off: ffmpeg captures, encodes and sends, as always. On: "recorder" captures and encodes to files, and
+// ffmpeg only sends them, `minutes` later.
+const delay = delayLib.create({
+  dir: path.join(DATA, 'delay'), backSoon: '/app/taqat/assets/back-soon.mp4', log,
+  profile: () => ({ id: `${OUT_H}p${OUT_FPS}b${bitrate()}`, encode: encoding(), width: OUT_H === 1080 ? 1920 : 1280, height: OUT_H, fps: OUT_FPS, kbps: bitrate() }),
+  // the break playlist (الوسائط والاستراحة), as saved for the screen
+  playlist: () => {
+    try {
+      return (JSON.parse(fs.readFileSync(path.join(DATA, 'data.json'), 'utf8')).list || []).filter(i => i && /^media\/[^/\\]+$/.test(i.url))
+        .map(i => ({ src: path.join(MEDIA, i.url.slice(6)), type: i.type === 'video' ? 'video' : 'image', dur: i.dur }));
+    } catch { return []; }
+  }
 });
+const ffmpeg = supervise('ffmpeg', 'ffmpeg', () => {
+  const to = ['-f', 'flv', cfg.server.replace(/\/+$/, '') + '/' + cfg.key];
+  return delay.minutes ? ['-hide_banner', '-loglevel', 'warning', '-stats', '-re', '-f', 'flv', '-i', 'pipe:0', '-c', 'copy', ...to]
+    : ['-hide_banner', '-loglevel', 'warning', '-stats', ...CAPTURE, ...encoding(), ...to];
+});
+const recorder = supervise('recorder', 'ffmpeg', () => delay.recorderArgs(CAPTURE));
+recorder.shouldRun = () => delay.minutes > 0 && cfg.want && !!cfg.key;
+recorder.onData = s => delay.onRecorderData(s);
+const recording = () => !delay.minutes || Date.now() - Math.max(delay.recordedAt(), recorder.startedAt || 0) < 15000;
+const delayTick = () => {
+  if (recorder.shouldRun()) { if (!recorder.proc) recorder.start(); } else if (recorder.proc && !recorder.stopped) recorder.stop();
+  delay.prune(); delay.buildFillers();
+};
+setTimeout(() => { delayTick(); setInterval(delayTick, 5000).unref(); }, 8000).unref();   // after the screen is up, like the sender
+// stop the sender and start it again with its new settings
+function resend() {
+  if (!ffmpeg.proc) return;
+  ffmpeg.stop();
+  let tries = 0;
+  const again = () => ffmpeg.proc && tries++ < 20 ? setTimeout(again, 500) : ffmpeg.shouldRun() && !ffmpeg.proc && ffmpeg.start();
+  setTimeout(again, 500);
+}
+// Turning the delay on: YouTube keeps the direct picture until «نعود قريباً» is ready to cover the wait
+let delayStarting = false;
+function setDelay(minutes) {
+  const was = delay.minutes; delay.setMinutes(minutes);
+  if (was === delay.minutes) return;
+  event('config', delay.minutes ? 'تأخير يوتيوب عن الواقع: ' + watchdog.span(delay.delayMs()) : 'أُلغي تأخير البث');
+  if (delay.minutes && was) return;
+  delayTick();
+  if (!delay.minutes) { delayStarting = false; return resend(); }
+  if (!ffmpeg.proc) return;
+  delayStarting = true;
+  const t = Date.now(), go = () => {
+    if (!delay.minutes || !delayStarting) return;
+    if (!delay.status().filler.ready && Date.now() - t < 180000) return setTimeout(go, 500);
+    delayStarting = false; resend();
+  };
+  go();
+}
+const delayStatus = () => ({ ...delay.status(), starting: delayStarting, recording: !!recorder.proc && recording() });
+
+// Watching a waiting moment in the dashboard: one picture, or a short light clip with sound. One of each at a time.
+const busy = {};
+function delayMedia(res, kind, t) {
+  const segs = delay.segmentsAt(t, kind === 'clip' ? 20000 : 1);
+  if (!segs.length) return send(res, 404, { error: 'لا يوجد تسجيل لهذه اللحظة' });
+  if (busy[kind]) return send(res, 429, { error: 'انتظر لحظة' });
+  let input; const j = new Joiner();
+  try { input = Buffer.concat(segs.map(s => j.add(fs.readFileSync(s.file)).data)); } catch { return send(res, 404, { error: 'لا يوجد تسجيل لهذه اللحظة' }); }
+  busy[kind] = true;
+  const at = (Math.max(0, Math.min(t - segs[0].start, segs[0].ms - 100)) / 1000).toFixed(2);
+  const f = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'flv', '-i', 'pipe:0', ...(kind === 'clip'
+    ? ['-vf', 'scale=-2:360', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '30', '-threads', '1', '-c:a', 'aac', '-b:a', '64k', '-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4']
+    : ['-ss', at, '-frames:v', '1', '-vf', 'scale=640:-2', '-q:v', '6', '-f', 'image2', '-c:v', 'mjpeg']), 'pipe:1']);
+  const chunks = [], kill = setTimeout(() => f.kill('SIGKILL'), 20000);
+  f.stdin.on('error', () => {}); f.stdin.end(input); f.stderr.resume();
+  f.stdout.on('data', c => chunks.push(c));
+  const done = ok => { clearTimeout(kill); busy[kind] = false; if (!res.headersSent) ok && chunks.length ? send(res, 200, Buffer.concat(chunks), kind === 'clip' ? 'video/mp4' : 'image/jpeg') : send(res, 500, { error: 'تعذّر عرض هذه اللحظة' }); };
+  f.on('error', () => done(false)); f.on('close', code => done(code === 0));
+}
 ffmpeg.shouldRun = () => cfg.want && !!cfg.key;
 const meter = new watchdog.Meter();   // real fps/kbps of the last seconds (ffmpeg's own numbers are averages since its start)
-ffmpeg.onStart = () => meter.reset();
+ffmpeg.onStart = child => { meter.reset(); if (delay.minutes) delay.feed(child).catch(e => log('delay:', e.message)); };
 ffmpeg.onData = s => {
   meter.feed(s);
   const m = s.match(/fps=\s*([\d.]+).*bitrate=\s*([\d.]+\w+\/s).*speed=\s*([\d.]+x)/);
@@ -339,7 +418,7 @@ const status = () => ({
   viewer: !!chrome.proc, taqat: !!taqat.proc, camera,
   youtube: { hasKey: !!cfg.ytKey, channel: cfg.ytChannel, video: cfg.ytVideo, liveVideo: yt.videoId, connected: !!yt.chatId,
     viewers: yt.viewers, likes: yt.likes, messages: yt.msgs.length, error: yt.error }, log: cleanTail(ffmpeg.tail).slice(-12),
-  now: { ...meter.read(), flowing: !!ffmpeg.proc && meter.flowing() }, alerts: dog.active()
+  now: { ...meter.read(), flowing: !!ffmpeg.proc && meter.flowing() }, alerts: dog.active(), delay: delayStatus()
 });
 
 // ---------- samples every 5s → last hour in memory, per-minute history for 14 days ----------
@@ -367,8 +446,8 @@ setInterval(sample, 5000);
 const dog = watchdog.create({ file: path.join(DATA, 'watchdog.json'), log, notify: n => { log('alert', n.kind, n.phase); return push.notify(n); } });
 setInterval(() => {
   try {
-    dog.tick({ want: cfg.want && !!cfg.key, running: !!ffmpeg.proc, flowing: meter.flowing(), ...meter.read(), camera: camera.ready,
-      targetFps: OUT_FPS, targetKbps: Number(cfg.bitrate) || BR_DEFAULT, restarts: { ffmpeg: ffmpeg.restarts, chromium: chrome.restarts } });
+    dog.tick({ want: cfg.want && !!cfg.key, running: !!ffmpeg.proc, flowing: meter.flowing() && recording(), late: !recording(), ...meter.read(), camera: camera.ready,
+      targetFps: OUT_FPS, targetKbps: Number(cfg.bitrate) || BR_DEFAULT, restarts: { ffmpeg: ffmpeg.restarts, chromium: chrome.restarts, recorder: recorder.restarts } });
   } catch (e) { log('watchdog error', e.message); }
 }, 5000).unref();
 
@@ -511,8 +590,8 @@ http.createServer(async (req, res) => {
     // For uptime monitors (UptimeRobot): public, no secrets. 200 only while frames really flow to YouTube.
     if (p === '/healthz') {
       const s = ffmpeg.stats, fresh = s.at && Date.now() - s.at < 15000;
-      const ok = cfg.want && ffmpeg.proc && fresh && s.fps >= OUT_FPS * 0.66;
-      const why = !cfg.want ? 'stopped from dashboard' : !ffmpeg.proc ? 'encoder not running' : !fresh ? 'no frames' : 'low fps ' + s.fps;
+      const ok = cfg.want && ffmpeg.proc && fresh && s.fps >= OUT_FPS * 0.66 && recording();
+      const why = !cfg.want ? 'stopped from dashboard' : !ffmpeg.proc ? 'encoder not running' : !fresh ? 'no frames' : !recording() ? 'delayed stream not recorded' : 'low fps ' + s.fps;
       return send(res, ok ? 200 : 503, ok ? 'TAQAT_STREAM_OK' : 'TAQAT_STREAM_DOWN: ' + why, 'text/plain');
     }
     if (p === '/api/preview') return preview(res);
@@ -544,7 +623,25 @@ http.createServer(async (req, res) => {
     if (p === '/api/camera') {
       // outside the server the HLS address is unreachable: give the WebRTC hall player instead
       const inside = auth.isInternal(req);
-      return send(res, 200, { ready: camera.ready, url: !camera.ready ? null : inside ? CAM_URL : readyPaths.has('hall') ? RTC_PUBLIC('hall') : null });
+      return send(res, 200, { ready: camera.ready, delay: inside ? delay.delayMs() : 0, url: !camera.ready ? null : inside ? CAM_URL : readyPaths.has('hall') ? RTC_PUBLIC('hall') : null });
+    }
+    // ----- the delay and cutting -----
+    if (p === '/api/delay' && req.method === 'GET') return send(res, 200, delayStatus());
+    if (p === '/api/delay/frame' || p === '/api/delay/clip') return delayMedia(res, p.slice(11), Number(url.searchParams.get('t')) || 0);
+    if (p.startsWith('/api/delay') && req.method !== 'GET') {
+      const b = await readJson(req).catch(() => ({})), hhmm = t => new Date(t).toLocaleTimeString('ar', { timeZone: 'Asia/Gaza', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+      try {
+        if (p === '/api/delay' && req.method === 'POST') { setDelay(b.minutes); return send(res, 200, delayStatus()); }
+        if (p === '/api/delay/cut' && req.method === 'POST') {
+          if (delayStarting) return send(res, 409, { error: 'التأخير يبدأ الآن، والبث ما زال مباشراً. حاول بعد ثوانٍ' });
+          const c = delay.cut(b); event('stop', c.to ? `قُطع من البث: ${hhmm(c.from)} إلى ${hhmm(c.to)}` : 'قطع طارئ من ' + hhmm(c.from)); return send(res, 200, { cut: c, ...delayStatus() });
+        }
+        if (p === '/api/delay/cut/end' && req.method === 'POST') { const c = delay.endCut(b.id); event('live', 'انتهى القطع الطارئ عند ' + hhmm(c.to)); return send(res, 200, delayStatus()); }
+        if (p === '/api/delay/cut' && req.method === 'DELETE') { const c = delay.undo(b.id); event('config', 'تراجع عن قطع ' + hhmm(c.from)); return send(res, 200, delayStatus()); }
+      } catch (e) {
+        if (e instanceof delayLib.DelayError) return send(res, 400, { error: e.message });
+        throw e;
+      }
     }
     if (p === '/api/start' && req.method === 'POST') {
       if (!cfg.key) return send(res, 400, { error: 'ضع مفتاح البث أولاً' });
@@ -574,14 +671,11 @@ http.createServer(async (req, res) => {
       if (b.clearCal) { cfg.calIcs = ''; calendar.set(''); }
       // restart ffmpeg only if the stream destination or quality really changed
       const streamChanged = before !== cfg.server + '|' + cfg.key + '|' + cfg.bitrate;
+      const profBefore = bitrate();
       if (Number(b.bitrate)) cfg.bitrate = Math.max(1000, Math.min(BR_MAX, Number(b.bitrate)));
       saveCfg(); event('config', 'حُفظت إعدادات ' + ('calPage' in b || 'calIcs' in b || b.clearCal ? 'كالندر الحجوزات' : 'ytKey' in b || 'ytVideo' in b || b.clearYtKey ? 'دردشة يوتيوب' : 'وجهة البث'));
-      if (ffmpeg.proc && streamChanged) {
-        ffmpeg.stop();
-        let tries = 0;
-        const again = () => ffmpeg.proc && tries++ < 20 ? setTimeout(again, 500) : ffmpeg.shouldRun() && !ffmpeg.proc && ffmpeg.start();
-        setTimeout(again, 500);
-      }
+      if (streamChanged) resend();
+      if (bitrate() !== profBefore && recorder.proc) recorder.stop();   // delayTick starts it with the new bitrate
       return send(res, 200, status());
     }
     if (p === '/api/reload-viewer' && req.method === 'POST') {
@@ -613,5 +707,5 @@ http.createServer(async (req, res) => {
   } catch (e) { log('error', e.message); send(res, 500, { error: 'server error' }); }
 }).listen(8080, '0.0.0.0', () => log('control on :8080'));
 
-const shutdown = () => { saveMetrics(); dog.save(); cfg.want && ffmpeg.proc && ffmpeg.proc.kill('SIGINT'); chrome.stop(); taqat.stop(); setTimeout(() => process.exit(0), 1500); };
+const shutdown = () => { saveMetrics(); dog.save(); recorder.stop(); cfg.want && ffmpeg.proc && ffmpeg.proc.kill('SIGINT'); chrome.stop(); taqat.stop(); setTimeout(() => process.exit(0), 1500); };
 process.on('SIGTERM', shutdown); process.on('SIGINT', shutdown);
