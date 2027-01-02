@@ -3,8 +3,10 @@
 //   recorder (ffmpeg): screen + sound → 2-second FLV files in data/delay/seg, named <start>-<ms>-<profile>.flv
 //   sender   (ffmpeg): stdin → YouTube, without encoding again. feed() below gives it the files, `minutes` late.
 //
-// One rule decides what goes out: the content on air is the content of (now − delay). A cut, a gap in the
-// recording, or a delay that just grew is covered with filler: «نعود قريباً», then the break playlist.
+// One rule decides what goes out: the content on air is the content of (now − delay). A cut that has an end is
+// simply left out: the stream goes on with what comes after it, so the delay gets that much shorter (`skew`).
+// A gap in the recording, a delay that just grew, or a cut that has not ended yet (an emergency one, the stream
+// must say something) is covered with filler: «نعود قريباً», then the break playlist.
 // Cut content must never go out: a file that touches a cut is not sent, and with no filler ready nothing is sent.
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
 const { Joiner, measure } = require('./flv');
@@ -29,6 +31,7 @@ function create({ dir, backSoon, profile, playlist = () => [], log = () => {}, e
   let head = null;                      // content time of the next thing to send
   let fill = null;                      // { clip, i }: where we are in the filler, null while real content plays
   let filling = false, waiting = false, onAir = null;
+  let skew = 0;                         // how much content the cuts left out: the delay on air is that much shorter
 
   try { st = { ...st, ...JSON.parse(fs.readFileSync(STATE, 'utf8')) }; } catch {}
   const save = () => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(STATE + '.tmp', JSON.stringify(st), { mode: 0o600 }); fs.renameSync(STATE + '.tmp', STATE); };
@@ -39,6 +42,7 @@ function create({ dir, backSoon, profile, playlist = () => [], log = () => {}, e
   segs.sort((a, b) => a.start - b.start);
 
   const delayMs = () => st.minutes * minute;
+  const airDelayMs = () => Math.max(0, delayMs() - skew);        // the delay the viewers really have
   const isCut = s => st.cuts.some(c => s.start < (c.to || Infinity) && s.end > c.from);
 
   // ---------- recording ----------
@@ -151,15 +155,31 @@ function create({ dir, backSoon, profile, playlist = () => [], log = () => {}, e
   }
 
   // ---------- what goes out ----------
+  // the first recorded file after a run of cut ones, with nothing missing in between; null while the cut has no end
+  function afterCut(s) {
+    let prev = s;
+    for (let i = segs.indexOf(s) + 1; i < segs.length; i++) {
+      const x = segs[i];
+      if (x.start - prev.end >= 1500) return null;
+      if (!isCut(x)) return x;
+      prev = x;
+    }
+    return null;
+  }
   // airtime: when the asked-for piece will be on air → { file, ms, prof, filler } or null (nothing may be sent now)
   function next(airtime, prof = profile().id) {
-    const target = airtime - delayMs();
+    const target = airtime - delayMs() + skew;
     if (head === null || head < target - BEHIND) head = target;
     const early = head > target + 3 * SEC;                       // the delay has just grown
     const s = early ? null : segs.find(x => x.start >= head - SEC && x.end > head);
     if (s && s.start - head < 1500 && !isCut(s)) {
       head = s.end; fill = null; filling = waiting = false;
       return { file: s.file, ms: s.ms, prof: s.prof, filler: false, start: s.start };
+    }
+    // a cut with an end: leave it out and go on right after it (its files are never read)
+    if (s && s.start - head < 1500 && isCut(s)) {
+      const x = afterCut(s);
+      if (x) { skew += Math.max(0, x.start - head); head = x.end; fill = null; filling = waiting = false; return { file: x.file, ms: x.ms, prof: x.prof, filler: false, start: x.start }; }
     }
     const f = nextFiller(prof);
     filling = true; waiting = !f;
@@ -202,11 +222,11 @@ function create({ dir, backSoon, profile, playlist = () => [], log = () => {}, e
       if (need * 1.3 + 1e9 > free) throw new DelayError(`مساحة السيرفر لا تكفي: التأخير يحتاج نحو ${(need / 1e9).toFixed(1)} جيجا`);
     }
     st.minutes = m; save();
-    if (!m) { for (const s of segs) rm(s.file); segs = []; head = null; fill = null; filling = waiting = false; st.cuts = st.cuts.filter(c => c.to); save(); }
+    if (!m) { for (const s of segs) rm(s.file); segs = []; head = null; fill = null; skew = 0; filling = waiting = false; st.cuts = st.cuts.filter(c => c.to); save(); }
   }
   const needOn = () => { if (!st.minutes) throw new DelayError('فعّل التأخير أولاً: بدون تأخير يصل البث إلى يوتيوب مباشرة'); };
   // The part that is out already (or handed to the sender) cannot be cut any more
-  const edge = () => Math.max(head || 0, now() - delayMs());
+  const edge = () => Math.max(head || 0, now() - delayMs() + skew);
   function cut(b) {
     needOn();
     let from, to = null;
@@ -241,14 +261,14 @@ function create({ dir, backSoon, profile, playlist = () => [], log = () => {}, e
     const t = now(), e = edge();
     const ranges = [];                                            // what is recorded, joined into stretches
     for (const s of segs) { const r = ranges[ranges.length - 1]; if (r && s.start - r[1] < 1500) r[1] = s.end; else ranges.push([s.start, s.end]); }
-    return { minutes: st.minutes, max: MAX_MINUTES, now: t, edge: e, filling: !!st.minutes && filling, waiting, ranges,
+    return { minutes: st.minutes, max: MAX_MINUTES, shortenedMs: skew, now: t, edge: e, filling: !!st.minutes && filling, waiting, ranges,
       cuts: st.cuts.map(c => ({ ...c, state: c.to && c.to <= e ? 'done' : c.from <= e ? 'airing' : 'waiting' })),
       filler: { ready: fillers.length, wanted: st.minutes ? wantedKey.split(',').filter(Boolean).length : 0, building, ms: fillers.reduce((n, c) => n + c.ms, 0) } };
   }
   // the recorded files from content time t on, for watching a moment in the dashboard
   function segmentsAt(t, ms = 1) { return segs.filter(s => s.end > t && s.start < t + ms); }
 
-  return { get minutes() { return st.minutes; }, delayMs, setMinutes, cut, endCut, undo, next, status, segmentsAt, recorderArgs, onRecorderData, addSegment, feed, buildFillers, prune,
+  return { get minutes() { return st.minutes; }, delayMs, airDelayMs, setMinutes, cut, endCut, undo, next, status, segmentsAt, recorderArgs, onRecorderData, addSegment, feed, buildFillers, prune,
     recordedAt: () => segs.length ? segs[segs.length - 1].end : 0, _fillers: f => { if (f) fillers = f; return fillers; } };
 }
 module.exports = { create, DelayError, MAX_MINUTES };

@@ -21,7 +21,7 @@ function render() {
   const p = !on ? ['', 'بدون تأخير'] : d.starting ? ['gold', 'يبدأ الآن'] : d.waiting ? ['red', 'يُجهَّز فيديو التغطية'] : d.filling ? ['gold', 'يوتيوب يعرض فيديو الاستراحة'] : d.recording ? ['ok', 'يعمل'] : ['red', 'لا يوجد تسجيل الآن'];
   $('dlPill').className = 'pill ' + p[0]; $('dlPill').textContent = p[1];
   $('dlHint').textContent = !on ? 'عند التفعيل يعرض يوتيوب «نعود قريباً» ثم فيديوهات الاستراحة حتى تمر مدة التأخير، وينقطع الإرسال ثوانٍ قليلة.'
-    : `مكان أي قطع يظهر «نعود قريباً» ثم فيديوهات الاستراحة المرفوعة، بدون صوت.${d.filler.building && d.filler.ready < d.filler.wanted ? ` يُجهَّز ${d.filler.ready} من ${d.filler.wanted}…` : ''}`;
+    : `المقطع المقصوص يُحذف ويكمل البث بعده مباشرة، ولذلك يقصر التأخير بقدر ما قُطع. فقط القطع المستمر («اقطع آخر دقيقة») يُغطّى بـ«نعود قريباً» حتى تضغط «انتهى الخلل».${d.filler.building && d.filler.ready < d.filler.wanted ? ` يُجهَّز ${d.filler.ready} من ${d.filler.wanted}…` : ''}`;
   for (const x of ['dlEmg', 'topCut']) { $(x).textContent = o ? 'انتهى الخلل' : 'اقطع آخر دقيقة'; $(x).classList.toggle('red', !o); $(x).classList.toggle('gold', !!o); }
   $('dlEmgT').textContent = o ? `القطع مستمر منذ ${hms(o.from)}` : 'حصل خلل في القاعة؟';
   $('dlEmgS').textContent = o ? 'كل ما يحدث الآن لن يظهر على يوتيوب حتى تضغط «انتهى الخلل».' : 'يقطع آخر دقيقة وكل ما بعدها حتى تضغط «انتهى الخلل».';
