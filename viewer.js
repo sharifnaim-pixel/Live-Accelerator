@@ -129,15 +129,24 @@ const mins=t=>{const[a,b]=t.split(':');return a*60+ +b};
 const isAfter=()=>{const c=cfg(),d=new Date(),m=d.getHours()*60+d.getMinutes();return m<mins(c.start)||m>=mins(c.end)};
 const PH=t=>`<div class="ph"><div class="tile" style="width:72px;height:72px"><img src="assets/videocam.svg" alt=""></div><span class="t-h2">${t}</span></div>`;
 let key='',pi=0,pt;
+// The stream's sound is what the server's own Chromium plays (it opens this page as localhost), so the break videos must
+// play WITH sound there. Any other browser (the dashboard's screen, a visitor) keeps them muted, and a browser that
+// refuses sound falls back to muted instead of showing a frozen picture.
+const SOUND=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+function sound(v){
+  if(!SOUND)return;
+  v.muted=false;v.volume=1;
+  const p=v.play();if(p&&p.catch)p.catch(()=>{v.muted=true;v.play().catch(()=>{})});
+}
 function play(){
   clearTimeout(pt);const L=(cfg().list||[]).filter(i=>!i.url.startsWith('blob:')),h=$('media');
   // Nothing in the playlist: the looping "back soon" video (assets/back-soon.mp4, see deploy/back-soon/)
-  if(!L.length){h.innerHTML='<video src="assets/back-soon.mp4" autoplay muted loop playsinline></video>';h.firstChild.onerror=()=>{h.innerHTML=PH('نعود قريباً')};return}
+  if(!L.length){h.innerHTML=`<video src="assets/back-soon.mp4" autoplay ${SOUND?'':'muted '}loop playsinline></video>`;h.firstChild.onerror=()=>{h.innerHTML=PH('نعود قريباً')};sound(h.firstChild);return}
   const it=L[pi++%L.length];
   // a single video loops by itself (no reload flicker); several items play in turn, forever
-  h.innerHTML=it.type==='video'?`<video src="${esc(it.url)}" autoplay muted playsinline${L.length===1?' loop':''}></video>`:`<img src="${esc(it.url)}" alt="">`;
+  h.innerHTML=it.type==='video'?`<video src="${esc(it.url)}" autoplay ${SOUND?'':'muted '}playsinline${L.length===1?' loop':''}></video>`:`<img src="${esc(it.url)}" alt="">`;
   const el=h.firstChild;el.onerror=()=>{pt=setTimeout(play,2000)};
-  if(it.type==='video')el.onended=play;else pt=setTimeout(play,Math.max(3,+it.dur||8)*1000);
+  if(it.type==='video'){el.onended=play;sound(el)}else pt=setTimeout(play,Math.max(3,+it.dur||8)*1000);
 }
 // كاميرا المقدّم: على سيرفر البث، يرسل OBS الكاميرا إلى السيرفر ويخبرنا /api/camera متى تكون متصلة.
 // محلياً لا يوجد هذا المسار فتبقى الشاشة كما هي.
