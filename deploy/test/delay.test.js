@@ -22,10 +22,11 @@ test('content airs exactly `minutes` later; before that, back-soon once and then
   const r = rig(t); r.rec(0, 20); r.t = T0 + 20000;
   assert.deepEqual(r.air(286, 306), ['soon0', 'soon1', 'a0', 'a1', 'b0', 'a0', 'a1', 0, 2, 4]);
 });
-test('a cut is replaced by as much filler, widened to whole files, and the delay stays', t => {
+test('a cut with an end is left out, widened to whole files: the stream goes straight on, and the delay gets shorter', t => {
   const r = rig(t); r.rec(0, 40); r.t = T0 + 40000;
   r.d.cut({ from: T0 + 5000, to: T0 + 9000 });
-  assert.deepEqual(r.air(300, 316), [0, 2, 'soon0', 'soon1', 'a0', 10, 12, 14]);
+  assert.deepEqual(r.air(300, 316), [0, 2, 10, 12, 14, 16, 18, 20]);
+  assert.equal(r.d.status().shortenedMs, 6000); assert.equal(r.d.airDelayMs(), 5 * MIN - 6000);
 });
 test('emergency: cuts the last minute and goes on until ended', t => {
   const r = rig(t); r.rec(0, 120); r.t = T0 + 120000;
@@ -43,10 +44,14 @@ test('undo before it airs; a cut that is on air or past says so', t => {
   const late = r.d.cut({ from: T0 + 44000, to: T0 + 80000 }); assert.equal(late.late, 10000); assert.equal(r.d.status().cuts[0].state, 'airing');
   r.t = T0 + 400000; assert.throws(() => r.d.undo(late.id), delay.DelayError);
 });
-test('no filler ready: nothing is sent, never the cut part', t => {
+test('no filler ready: the cut is still left out, and nothing is sent while a cut has no end', t => {
   const r = rig(t, { clips: false }); r.rec(0, 60); r.t = T0 + 60000; r.d.cut({ from: T0 + 4000, to: T0 + 12000 });
-  const a = r.air(300, 330); assert.deepEqual(a.slice(0, 3), [0, 2, null]); assert.equal(r.d.status().waiting, false);
+  const a = r.air(300, 330); assert.deepEqual(a.slice(0, 3), [0, 2, 12]); assert.equal(r.d.status().waiting, false);   // no filler is needed to leave a cut out
   assert.ok(!a.some(x => x >= 4 && x < 12)); assert.ok(a.includes(14) || a.includes(16), String(a));
+});
+test('a cut that has no end yet is covered with filler, or nothing is sent', t => {
+  const r = rig(t, { clips: false }); r.rec(0, 40); r.t = T0 + 40000; r.d.cut({ last: 20 });
+  const a = r.air(300, 330); assert.ok(a.includes(null)); assert.ok(!a.some(x => x >= 20), String(a));
 });
 test('a gap in the recording is covered and the time stays right', t => {
   const r = rig(t); r.rec(0, 6); r.rec(13, 21); r.t = T0 + 21000;
@@ -60,7 +65,7 @@ test('delay up: filler until it fits; delay down: skips ahead', t => {
 });
 test('a restart keeps the delay, the recording and the cuts', t => {
   const r = rig(t); r.rec(0, 40); r.t = T0 + 40000; r.d.cut({ from: T0 + 2000, to: T0 + 4000 }); const f = r.d._fillers();
-  r.d = r.make(); r.d._fillers(f); assert.equal(r.d.minutes, 5); assert.deepEqual(r.air(300, 306), [0, 'soon0', 4]);
+  r.d = r.make(); r.d._fillers(f); assert.equal(r.d.minutes, 5); assert.deepEqual(r.air(300, 306), [0, 4, 6]);
 });
 test('rules for the length, and for turning it off', t => {
   const r = rig(t); for (const bad of [-1, 61, 1.5, '', null, 'x']) assert.throws(() => r.d.setMinutes(bad), delay.DelayError);

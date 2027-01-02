@@ -633,7 +633,7 @@ http.createServer(async (req, res) => {
     if (p === '/api/camera') {
       // outside the server the HLS address is unreachable: give the WebRTC hall player instead
       const inside = auth.isInternal(req);
-      return send(res, 200, { ready: camera.ready, delay: inside ? delay.delayMs() : 0, url: !camera.ready ? null : inside ? CAM_URL : readyPaths.has('hall') ? RTC_PUBLIC('hall') : null });
+      return send(res, 200, { ready: camera.ready, delay: inside ? delay.airDelayMs() : 0, url: !camera.ready ? null : inside ? CAM_URL : readyPaths.has('hall') ? RTC_PUBLIC('hall') : null });
     }
     // ----- the delay and cutting -----
     if (p === '/api/delay' && req.method === 'GET') return send(res, 200, delayStatus());
