@@ -11,6 +11,9 @@ const DATA = '/app/data', MEDIA = '/app/taqat/media', CFG = path.join(DATA, 'str
 const TAQAT = { host: '127.0.0.1', port: 5177 };
 const MEDIA_EXT = /\.(mp4|webm|jpe?g|png)$/i;
 const s3 = require('./s3');
+// events and challenges for the screen, read from the accelerator website (agenda.js)
+const agenda = require('./agenda').create({ dir: DATA, log: (...a) => console.log(new Date().toISOString(), ...a) });
+setTimeout(() => { agenda.tick(); setInterval(agenda.tick, 60000).unref(); }, 15000).unref();
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 // ---------- activity feed + history for the dashboard charts (kept in data/metrics.json) ----------
@@ -625,6 +628,8 @@ http.createServer(async (req, res) => {
     }
     if (p === '/api/bookings') return send(res, 200, { ...(await calendar.get(url.searchParams.get('refresh') === '1')), bookPage: cfg.calPage || '' });
     if (p === '/api/chat') return send(res, 200, { msgs: yt.msgs.slice(-10), alerts: yt.alerts, viewers: yt.viewers, likes: yt.likes });
+    if (p === '/api/agenda' && req.method === 'GET') return send(res, 200, agenda.view());
+    if (p === '/api/agenda/refresh' && req.method === 'POST') { const v = await agenda.refresh(); event('config', v.error ? 'تعذّر تحديث الفعاليات من الموقع' : 'حُدّثت الفعاليات والتحديات من الموقع'); return send(res, 200, v); }
     if (p === '/api/camera') {
       // outside the server the HLS address is unreachable: give the WebRTC hall player instead
       const inside = auth.isInternal(req);
