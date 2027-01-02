@@ -18,9 +18,9 @@ function rig(t, { minutes = 5, clips = true } = {}) {
   return r;
 }
 
-test('content airs exactly `minutes` later; before that, back-soon once and then the playlist round and round', t => {
+test('content airs exactly `minutes` later; before that, the playlist round and round (no back-soon)', t => {
   const r = rig(t); r.rec(0, 20); r.t = T0 + 20000;
-  assert.deepEqual(r.air(286, 306), ['soon0', 'soon1', 'a0', 'a1', 'b0', 'a0', 'a1', 0, 2, 4]);
+  assert.deepEqual(r.air(286, 306), ['a0', 'a1', 'b0', 'a0', 'a1', 'b0', 'a0', 0, 2, 4]);
 });
 test('a cut with an end is left out, widened to whole files: the stream goes straight on, and the delay gets shorter', t => {
   const r = rig(t); r.rec(0, 40); r.t = T0 + 40000;
@@ -49,13 +49,17 @@ test('no filler ready: the cut is still left out, and nothing is sent while a cu
   const a = r.air(300, 330); assert.deepEqual(a.slice(0, 3), [0, 2, 12]); assert.equal(r.d.status().waiting, false);   // no filler is needed to leave a cut out
   assert.ok(!a.some(x => x >= 4 && x < 12)); assert.ok(a.includes(14) || a.includes(16), String(a));
 });
-test('a cut that has no end yet is covered with filler, or nothing is sent', t => {
+test('a cut that has no end yet is covered with back-soon first, then the playlist', t => {
   const r = rig(t, { clips: false }); r.rec(0, 40); r.t = T0 + 40000; r.d.cut({ last: 20 });
   const a = r.air(300, 330); assert.ok(a.includes(null)); assert.ok(!a.some(x => x >= 20), String(a));
 });
+test('an emergency cut starts with back-soon, then the playlist', t => {
+  const r = rig(t); r.rec(0, 40); r.t = T0 + 40000; r.d.cut({ last: 20 });
+  assert.deepEqual(r.air(300, 340).slice(0, 12), [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 'soon0', 'soon1']);
+});
 test('a gap in the recording is covered and the time stays right', t => {
   const r = rig(t); r.rec(0, 6); r.rec(13, 21); r.t = T0 + 21000;
-  const a = r.air(300, 320); assert.deepEqual(a.slice(0, 4), [0, 2, 4, 'soon0']); assert.deepEqual(a.slice(-2), [17, 19]);
+  const a = r.air(300, 320); assert.deepEqual(a.slice(0, 4), [0, 2, 4, 'a0']); assert.deepEqual(a.slice(-2), [17, 19]);
 });
 test('delay up: filler until it fits; delay down: skips ahead', t => {
   const r = rig(t); r.rec(0, 600); r.t = T0 + 400000;

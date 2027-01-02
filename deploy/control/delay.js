@@ -6,7 +6,8 @@
 // One rule decides what goes out: the content on air is the content of (now − delay). A cut that has an end is
 // simply left out: the stream goes on with what comes after it, so the delay gets that much shorter (`skew`).
 // A gap in the recording, a delay that just grew, or a cut that has not ended yet (an emergency one, the stream
-// must say something) is covered with filler: «نعود قريباً», then the break playlist.
+// must say something) is covered with filler: «نعود قريباً» for the emergency cut, and only the break playlist
+// while the delay is filling up (after «تطبيق») or for a gap.
 // Cut content must never go out: a file that touches a cut is not sent, and with no filler ready nothing is sent.
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
 const { Joiner, measure } = require('./flv');
@@ -43,6 +44,7 @@ function create({ dir, backSoon, profile, playlist = () => [], log = () => {}, e
 
   const delayMs = () => st.minutes * minute;
   const airDelayMs = () => Math.max(0, delayMs() - skew);        // the delay the viewers really have
+  const isOpenCut = s => st.cuts.some(c => !c.to && s.end > c.from);
   const isCut = s => st.cuts.some(c => s.start < (c.to || Infinity) && s.end > c.from);
 
   // ---------- recording ----------
@@ -141,11 +143,13 @@ function create({ dir, backSoon, profile, playlist = () => [], log = () => {}, e
     } catch (e) { log('delay: filler:', e.message); }
     building = false;
   }
-  // «نعود قريباً» once, then the playlist round and round (or «نعود قريباً» again when the playlist is empty)
-  function nextFiller(prof) {
+  // The playlist round and round (or «نعود قريباً» looping when the playlist is empty). «نعود قريباً» comes first,
+  // once, only when asked: for an emergency cut that is still going.
+  function nextFiller(prof, withSoon = false) {
     const same = fillers.filter(c => c.prof === prof), all = same.length ? same : fillers;
     if (!all.length) return null;
-    const start = all.find(c => c.soon) || all[0], rest = all.filter(c => !c.soon);
+    const soon = all.find(c => c.soon), rest = all.filter(c => !c.soon);
+    const start = (withSoon && soon) || rest[0] || soon || all[0];
     if (!fill || !all.some(c => c.id === fill.clip.id)) fill = { clip: start, i: 0 };
     if (fill.i >= fill.clip.files.length) {
       const k = rest.findIndex(c => c.id === fill.clip.id);
@@ -181,7 +185,7 @@ function create({ dir, backSoon, profile, playlist = () => [], log = () => {}, e
       const x = afterCut(s);
       if (x) { skew += Math.max(0, x.start - head); head = x.end; fill = null; filling = waiting = false; return { file: x.file, ms: x.ms, prof: x.prof, filler: false, start: x.start }; }
     }
-    const f = nextFiller(prof);
+    const f = nextFiller(prof, !!s && isOpenCut(s));
     filling = true; waiting = !f;
     if (!f) return null;
     if (!early) head += f.ms;
