@@ -120,6 +120,16 @@ header{grid-column:1/-1;background:var(--color-topbar);border-radius:var(--radiu
 
 /* ===== Member spotlight ===== */
 /* two columns: who (photo, name, field, bio) and a big QR to their profile; a 10 s bar runs along the bottom */
+.ag{display:flex;flex-direction:column;gap:10px;height:100%}
+.ag .agtabs{display:flex;gap:6px}
+.ag .agtabs span{flex:1;text-align:center;padding:7px 4px;border-radius:10px;background:var(--color-bg-subtle,#eef2f8);color:var(--color-text-muted);font-size:14px;font-weight:600;white-space:nowrap}
+.ag .agtabs span.on{background:var(--color-accent-primary);color:var(--color-text-on-accent)}
+.ag .row{display:flex;align-items:center;gap:12px;padding:9px 12px;border:1px solid var(--color-border-default);border-radius:12px;background:var(--color-bg-surface)}
+.ag .dt{flex:none;width:76px;white-space:nowrap;text-align:center;line-height:1.1}
+.ag .dt b{display:block;font-size:22px}.ag .dt small{font-size:12px;color:var(--color-text-muted)}
+.ag .inf{flex:1;min-width:0}.ag .inf b{display:block;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag .inf span{font-size:13px;color:var(--color-text-muted)}
+.ag .empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--color-text-muted);font-size:16px}
 .spot{height:360px;flex:none;display:flex;flex-direction:column;gap:14px}
 .spot>*{transition:opacity .4s}.spot.swap>*{opacity:0}
 .kick{display:flex;align-items:center;justify-content:space-between;white-space:nowrap}

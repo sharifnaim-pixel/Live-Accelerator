@@ -84,8 +84,31 @@ function qr(el,url){
 }
 
 /* بطاقة «تعرّف على موهبة» — تتبدّل كل 10 ثوانٍ */
-let ti=0;
+let ti=0,tick=0,agi=0,agRun=0;
+/* جدول الفعاليات وتحديات اليوم والفعاليات القادمة: تظهر بدل بطاقة الموهبة: بعد موهبتين تمرّ الصفحات الثلاث وراء بعض (10 ثوانٍ لكل صفحة) ثم تعود الموهبة.
+   المصدر /api/agenda (الموقع)؛ محلياً بلا سيرفر التحكم تظهر بيانات تجريبية. */
+let AGENDA=null;   // من /api/agenda على سيرفر البث (الفعاليات والتحديات من موقع المسرّعة)
+async function agendaLoad(){try{const r=await fetch('/api/agenda',{cache:'no-store'});if(r.ok)AGENDA=await r.json()}catch{}}
+const agHas=a=>a&&(a.today.length||a.challenges.length||a.upcoming.length);
+const AGENDA_DEMO={today:[{time:'10:00',title:'جلسة لايف: بناء ملف عمل قوي',sub:'Frontend · بث مباشر'},{time:'13:30',title:'يوم مفتوح',sub:'ألعاب وفعاليات للمتدربين'},{time:'16:00',title:'مقابلات مع الشركات',sub:'جميع التخصصات'}],
+ challenges:[{time:'حتى 20:00',title:'تحدي تصميم واجهة تطبيق توصيل',sub:'UI/UX · فردي'},{time:'حتى 23:59',title:'تحدي API بسيط بـ Node',sub:'Backend · فرق'}],
+ upcoming:[{day:'05',mon:'يناير',title:'منافسة المبرمجين',sub:'Full Stack'},{day:'08',mon:'يناير',title:'ورشة تسويق رقمي',sub:'بث مباشر'},{day:'12',mon:'يناير',title:'يوم التوظيف',sub:'للشركات الشريكة'}]};
+const AGSEC=[['جدول الفعاليات','today'],['تحديات اليوم','challenges'],['فعاليات قادمة','upcoming']];
+const agSecs=()=>{const A=AGENDA||AGENDA_DEMO;return AGSEC.filter(x=>(A[x[1]]||[]).length)};   // الصفحات الفارغة تُتخطّى
+function agenda(){
+  const A=AGENDA||AGENDA_DEMO,box=$('talent'),secs=agSecs();
+  if(!secs.length)return;
+  const S=secs[agi++%secs.length],L=(A[S[1]]||[]).slice(0,4);
+  box.classList.add('swap');
+  setTimeout(()=>{
+    box.innerHTML=`<div class="ag"><div class="agtabs">${secs.map(x=>`<span class="${x===S?'on':''}">${x[0]}</span>`).join('')}</div>`
+     +(L.length?L.map(r=>`<div class="row"><div class="dt">${r.day?`<b>${esc(r.day)}</b><small>${esc(r.mon||'')}</small>`:`<b style="font-size:16px">${esc(r.time||'')}</b>`}</div><div class="inf"><b>${esc(r.title)}</b><span>${esc(r.sub||'')}</span></div></div>`).join(''):'<div class="empty">لا يوجد شيء معلن الآن</div>')+'</div>';
+    box.classList.remove('swap');
+  },400);
+}
 function talent(){
+  if(agRun>0){agRun--;agenda();return}
+  if(++tick%3===0&&(AGENDA?agHas(AGENDA):!served)){agRun=agSecs().length-1;agi=0;agenda();return}
   const m=open[ti%open.length];ti++;if(!m)return;
   const box=$('talent');box.classList.add('swap');
   setTimeout(()=>{
@@ -250,4 +273,5 @@ async function sync(){
   clock();wall();stage();setInterval(sync,2000);
   if(served){camPoll();setInterval(camPoll,3000)}
 })();
+if(location.hostname!=='file'){agendaLoad();setInterval(agendaLoad,300000)}
 setInterval(clock,1000);setInterval(talent,10000);setInterval(nextWall,12000);setInterval(stage,5000);

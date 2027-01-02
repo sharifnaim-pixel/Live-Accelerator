@@ -958,6 +958,23 @@ loadData();
   addEventListener('hashchange', () => close());
 })();
 
+// ---------------- the screen's events and challenges, read from the accelerator website ----------------
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const agRow = (k, r) => `<div class="hint" style="display:flex;gap:10px;padding:4px 0"><b style="min-width:84px">${k}</b><span>${esc(r.day ? r.day + ' ' + r.mon : r.time || '')} · ${esc(r.title)}</span></div>`;
+async function loadAgenda() {
+  let v; try { v = await api('/api/agenda'); } catch { return; }
+  const when = v.fetchedAt ? syncAgo(new Date(v.fetchedAt).toISOString()) : '';
+  $('agStatus').textContent = (v.fetchedAt ? `آخر قراءة من الموقع: ${when}. ` : 'لم تُقرأ بعد. ') + (v.error ? `تعذّرت آخر محاولة (${v.error}) والشاشة تعرض آخر نسخة ناجحة. ` : '') + `التالي تلقائياً في آخر النهار (الساعة 10 مساءً بتوقيت غزة).`;
+  const rows = [...v.today.map(r => agRow('اليوم', r)), ...v.challenges.map(r => agRow('تحدٍّ', r)), ...v.upcoming.map(r => agRow('قادمة', r))];
+  $('agList').innerHTML = rows.join('') || '<p class="hint">لا يوجد شيء معلن على الموقع الآن، فلن تظهر بطاقة الفعاليات على الشاشة.</p>';
+}
+$('agRefresh').onclick = async () => {
+  const b = $('agRefresh'); b.disabled = true;
+  try { const v = await post('/api/agenda/refresh'); toast(v.error ? 'تعذّرت القراءة من الموقع: ' + v.error : `تمّ: ${v.counts.events} فعالية و${v.counts.challenges} تحدٍّ على الموقع`, !!v.error); } catch (e) { toast(e.message, true); }
+  b.disabled = false; loadAgenda();
+};
+loadAgenda();
+
 // ---------------- members: daily update from Bright Gaza ----------------
 // The server reads every member's talent page each morning and updates photo and English name (talent-sync.js).
 let bgPoll = null;
